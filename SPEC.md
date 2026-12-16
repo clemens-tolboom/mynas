@@ -8,6 +8,8 @@ Backup tool around rclone. One shared library, thin entry points per device.
 - 2 cloud accounts (pull only)
 - 4 phones, of which 2 hold data worth backing up (open, see tracker)
 
+Each machine backs up its whole user home directory.
+
 ## Owners
 
 More than one owner exists. Each device belongs to an owner.
@@ -17,8 +19,33 @@ The owner decides which NAS home the data lands in.
 ## Destination
 
 - LAN NAS only, no cloud writes
-- Path: `<NAS_HOME_PREFIX>/<NAS_ACCOUNT>/backups/device-<DEVICE_MACHINE>`
-- One folder per source
+- Root: `<NAS_HOME_PREFIX>/<NAS_ACCOUNT>/backups/device-<DEVICE_MACHINE>`
+- `current/` — live mirror of the home directory
+- `versions/<stamp>/` — files changed or deleted in that run
+
+The home directory is the tree root, so `~/Documents/x` is `current/Documents/x`.
+
+## Excludes
+
+One exclude file per OS, e.g. `config/macos/backup-exclude.txt`, passed to rclone
+as `--exclude-from`. Patterns are relative to the home directory.
+
+## Prune
+
+Runs after every backup.
+
+A folder under `versions/` is removed when older than `NAS_PRUNE_AGE`, or when more
+than `NAS_PRUNE_COUNT` remain (oldest go first).
+
+Empty version folders are removed.
+
+## Commands
+
+- `mynas backup [--dry-run]` — sync home to `current/`, changed files to `versions/<stamp>/`
+- `mynas backup list` — list version stamps
+- `mynas backup search <path>` — path is relative to home, or absolute; show `current`
+  and every stamp that holds it
+- `--config <path>` — config file, defaults to the location below
 
 ## Config
 
@@ -30,6 +57,8 @@ Keys, all lowercase:
 - `DEVICE_MACHINE` — this machine
 - `NAS_ACCOUNT` — the account used on the NAS
 - `NAS_HOME_PREFIX` — the folder holding the accounts' homes
+- `NAS_PRUNE_COUNT` — keep at most this many version folders
+- `NAS_PRUNE_AGE` — drop version folders older than this, e.g. `3yr`
 
 ## Reach
 
@@ -66,7 +95,6 @@ Later possible: Rust or mobile wrappers, same rules.
 ## Out of scope for v0.1
 
 - phones
-- skip rules
 - restore tooling
 
 ## v0.1 scope
