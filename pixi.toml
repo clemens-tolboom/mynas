@@ -1,10 +1,25 @@
 [workspace]
 authors = ["Clemens Tolboom <clemens@build2be.com>"]
 channels = ["conda-forge"]
-name = "mylan"
-platforms = ["osx-arm64"]
+name = "mynas"
+platforms = ["osx-arm64", "linux-64"]
 version = "0.1.0"
 
-[tasks]
-
 [dependencies]
+python = "3.15.*"
+
+[pypi-dependencies]
+mynas = { path = ".", editable = true }
+
+[feature.dev.dependencies]
+ruff = "*"
+pytest = "*"
+
+[tasks]
+lint = "ruff check ."
+format = "ruff format ."
+test = "pytest -q"
+check = { depends-on = ["lint", "test"] }
+
+[environments]
+default = { features = ["dev"], solve-group = "default" }
