@@ -1,0 +1,10 @@
+[workspace]
+authors = ["Clemens Tolboom <clemens@build2be.com>"]
+channels = ["conda-forge"]
+name = "mylan"
+platforms = ["osx-arm64"]
+version = "0.1.0"
+
+[tasks]
+
+[dependencies]
