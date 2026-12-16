@@ -1,0 +1,103 @@
+# rclone sync --exclude-from file
+# Syntax: https://rclone.org/filtering/
+# One pattern per line. Lines starting with # are comments.
+
+# --- never back up secrets / rclone itself -------------------------------
+.config/rclone/**
+.ssh/id_*
+.aws/**
+.gnupg/**
+.netrc
+.git-credentials
+.codex/auth.json
+.pi/agent/auth.json
+
+# --- caches / temp / rebuildable junk (macOS) ----------------------------
+.cache/**
+Library/Caches/**
+Library/Logs/**
+Library/Containers/com.apple.Safari/Data/Library/Caches/**
+Library/Application Support/Code/Cache/**
+Library/Application Support/Code/CachedData/**
+Library/Application Support/Google/Chrome/**/Cache/**
+Library/Application Support/Firefox/Profiles/*/cache2/**
+
+# --- caches / temp / rebuildable junk (Linux) ----------------------------
+.local/share/Trash/**
+.local/share/Steam/**
+cache/**
+snap/**
+.gradle/caches/**
+.npm/_cacache/**
+node_modules/**
+target/**
+.cargo/registry/**
+.rustup/toolchains/**
+.pixi/**
+.venv/**
+venv/**
+__pycache__/**
+*.pyc
+.mypy_cache/**
+.pytest_cache/**
+.ruff_cache/**
+.tox/**
+*.egg-info/**
+tmp/**
+.tmp/**
+
+# --- temp / OS noise ------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.swp
+~$*
+
+# --- top-level noise: only when $HOME itself is the source -----------------
+# Leading "/" = anchored at the backup source, so a folder named "Library"
+# inside a project is still backed up.
+/Applications/**
+/Library/**
+/Movies/**
+/Music/**
+/Pictures/**
+/.Trash/**
+/.colima/**
+/.docker/**
+/.ollama/**
+/.local/**
+/.gradle/**
+/.npm/**
+/.anaconda/**
+/.conda/**
+/.m2/**
+/.pyenv/**
+/.nvm/**
+/.rustup/**
+/.vscode/**
+/.bun/**
+
+# Agent tool state — deliberately backed up (not excluded).
+# Uncomment a line if you ever want it out of the backup:
+# /.codex/**
+# /.copilot/**
+# /.cursor/**
+# /.cursor-tutor/**
+# /.gemini/**
+# /.claude/**
+# /.opencode/**
+# /.agents/**
+# /.vibe/**
+# /.pi/**
+# /.beads/**
+
+# --- big volatile thing you probably don't want versioned -----------------
+# Uncomment/adjust. These are the files that blow up version storage.
+# VirtualBox VMs/**
+# VMware/**
+# Parallels/**
+# *.vmdk
+# *.vdi
+# *.qcow2
+# *.iso
