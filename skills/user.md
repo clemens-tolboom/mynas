@@ -1,0 +1,5 @@
+- user is mentally fatique so keep answers and instructions to the point
+- no long lines
+- add whitelines between paragraphs
+- no side tracking if possible
+- if other stuff is important make bullet point list of those
