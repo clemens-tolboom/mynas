@@ -2,3 +2,4 @@
 - use bin/commit capable to commit based on ./scratch/files.json
 - ./scratch must be .gitignore
 - commit may have extension like .ts (bun/deno project) or .py (in python projects)
+- commits must increment patch level
