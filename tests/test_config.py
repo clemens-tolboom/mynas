@@ -32,3 +32,31 @@ def test_missing_key():
 def test_bad_key_case():
     with pytest.raises(ValueError, match="upper case"):
         config.parse("device_owner=clemens\n")
+
+
+def test_parse_age():
+    assert config.parse_age("10d") == 10
+    assert config.parse_age("4w") == 28
+    assert config.parse_age("6mo") == 180
+    assert config.parse_age("3yr") == 3 * 365
+
+
+def test_parse_age_bad():
+    with pytest.raises(ValueError, match="bad age"):
+        config.parse_age("forever")
+
+
+def test_load_prune_keys(tmp_path: Path):
+    path = tmp_path / "mynas.conf"
+    path.write_text(SAMPLE + "NAS_PRUNE_COUNT=50\nNAS_PRUNE_AGE=2yr\n")
+    cfg = config.load(path)
+    assert cfg.nas_prune_count == 50
+    assert cfg.nas_prune_age_days == 2 * 365
+
+
+def test_prune_keys_optional(tmp_path: Path):
+    path = tmp_path / "mynas.conf"
+    path.write_text(SAMPLE)
+    cfg = config.load(path)
+    assert cfg.nas_prune_count is None
+    assert cfg.nas_prune_age_days is None
