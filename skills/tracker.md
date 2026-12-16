@@ -1,0 +1,3 @@
+- tracker is for issue management
+- it runs local on http://127.0.0.1:43177/api/v1/
+- ask the user for current project
