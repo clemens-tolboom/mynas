@@ -160,3 +160,40 @@ def test_run_raises_with_stderr(monkeypatch):
     with pytest.raises(subprocess.CalledProcessError) as info:
         backup.run(["rclone", "lsf", "nas:"])
     assert "boom" in info.value.stderr
+
+
+def test_verbosity_flags(tmp_path: Path):
+    src = tmp_path / "home"
+    src.mkdir()
+    excludes = tmp_path / "exclude.txt"
+    excludes.write_text("*.tmp\n")
+    assert "-v" not in backup.sync_command(src, CFG, "s", excludes)
+    assert backup.sync_command(src, CFG, "s", excludes, verbosity=1)[-1] == "-v"
+    assert backup.sync_command(src, CFG, "s", excludes, verbosity=2)[-1] == "-vv"
+
+
+def test_list_versions_passes_verbosity(monkeypatch):
+    seen = {}
+
+    def fake_run(command, **kwargs):
+        seen["command"] = command
+        seen["kwargs"] = kwargs
+        return fake_result(command, out="20261216-090000/\n")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    backup.list_versions(CFG, verbosity=1)
+    assert "-v" in seen["command"]
+    assert seen["kwargs"]["stderr"] is None
+
+
+def test_run_streams_when_verbose(monkeypatch):
+    seen = {}
+
+    def fake_run(command, **kwargs):
+        seen.update(kwargs)
+        return fake_result(command)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    backup.run(["rclone", "lsf", "nas:", "-v"], verbosity=1)
+    assert "capture_output" not in seen
+    assert "stdout" not in seen

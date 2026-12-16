@@ -9,6 +9,19 @@ from mynas import backup
 from mynas import config as config_mod
 from mynas.config import Config
 
+VERBOSE_DESTS = ("verbose", "verbose_backup", "verbose_sub")
+
+
+def add_verbose(parser: argparse.ArgumentParser, dest: str) -> None:
+    parser.add_argument(
+        "-v",
+        "--verbose",
+        action="count",
+        default=0,
+        dest=dest,
+        help="be verbose; repeat for more (-vv)",
+    )
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="mynas", description="Backup to the LAN NAS.")
@@ -18,24 +31,28 @@ def build_parser() -> argparse.ArgumentParser:
         default=config_mod.DEFAULT_PATH,
         help="config file (default: %(default)s)",
     )
+    add_verbose(parser, "verbose")
     commands = parser.add_subparsers(dest="command", required=True)
 
     run = commands.add_parser("backup", help="sync home to the NAS")
+    add_verbose(run, "verbose_backup")
     run.add_argument("--dry-run", action="store_true", help="print the rclone command only")
     run.add_argument("--source", type=Path, default=Path.home(), help="folder to back up")
 
     actions = run.add_subparsers(dest="backup_action")
-    actions.add_parser("list", help="list version stamps")
+    listing = actions.add_parser("list", help="list version stamps")
+    add_verbose(listing, "verbose_sub")
     find = actions.add_parser("search", help="find a path in current and versions")
+    add_verbose(find, "verbose_sub")
     find.add_argument("path", type=Path)
 
     return parser
 
 
-def cmd_backup(args: argparse.Namespace, cfg: Config) -> int:
+def cmd_backup(args: argparse.Namespace, cfg: Config, verbose: int) -> int:
     stamp_str = backup.stamp()
     try:
-        command = backup.sync_command(args.source, cfg, stamp_str)
+        command = backup.sync_command(args.source, cfg, stamp_str, verbosity=verbose)
     except (ValueError, FileNotFoundError) as err:
         print(err, file=sys.stderr)
         return 2
@@ -44,9 +61,12 @@ def cmd_backup(args: argparse.Namespace, cfg: Config) -> int:
         print(" ".join(command))
         return 0
 
+    if verbose:
+        print("+ " + " ".join(command), file=sys.stderr)
+
     try:
-        backup.run(command)
-        removed = backup.prune(cfg)
+        backup.run(command, verbosity=verbose)
+        removed = backup.prune(cfg, verbosity=verbose)
     except subprocess.CalledProcessError as err:
         print(err.stderr or f"rclone failed with {err.returncode}", file=sys.stderr)
         return 1
@@ -58,11 +78,11 @@ def cmd_backup(args: argparse.Namespace, cfg: Config) -> int:
     return 0
 
 
-def cmd_list(cfg: Config) -> int:
+def cmd_list(cfg: Config, verbose: int) -> int:
     try:
-        stamps = backup.list_versions(cfg)
+        stamps = backup.list_versions(cfg, verbosity=verbose)
     except subprocess.CalledProcessError as err:
-        print(err.stderr or "rclone failed", file=sys.stderr)
+        print(err.stderr or f"rclone failed with {err.returncode}", file=sys.stderr)
         return 1
     if not stamps:
         print("no versions")
@@ -71,14 +91,14 @@ def cmd_list(cfg: Config) -> int:
     return 0
 
 
-def cmd_search(cfg: Config, path: Path) -> int:
+def cmd_search(cfg: Config, path: Path, verbose: int) -> int:
     try:
-        hits = backup.search(cfg, path)
+        hits = backup.search(cfg, path, verbosity=verbose)
     except ValueError as err:
         print(err, file=sys.stderr)
         return 2
     except subprocess.CalledProcessError as err:
-        print(err.stderr or "rclone failed", file=sys.stderr)
+        print(err.stderr or f"rclone failed with {err.returncode}", file=sys.stderr)
         return 1
     if not hits:
         print(f"not found: {path}")
@@ -89,6 +109,7 @@ def cmd_search(cfg: Config, path: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    verbose = sum(getattr(args, dest, 0) or 0 for dest in VERBOSE_DESTS)
 
     try:
         cfg = config_mod.load(args.config)
@@ -101,8 +122,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "backup":
         if args.backup_action == "list":
-            return cmd_list(cfg)
+            return cmd_list(cfg, verbose)
         if args.backup_action == "search":
-            return cmd_search(cfg, args.path)
-        return cmd_backup(args, cfg)
+            return cmd_search(cfg, args.path, verbose)
+        return cmd_backup(args, cfg, verbose)
     return 2

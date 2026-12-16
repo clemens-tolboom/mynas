@@ -58,8 +58,8 @@ def test_backup_ok(tmp_path: Path, capsys, monkeypatch):
     excludes.write_text("*.tmp\n")
     calls = []
     monkeypatch.setattr(backup, "default_exclude_file", lambda: excludes)
-    monkeypatch.setattr(backup, "run", lambda command: calls.append(command))
-    monkeypatch.setattr(backup, "prune", lambda cfg: ["20260101-000000"])
+    monkeypatch.setattr(backup, "run", lambda command, **kw: calls.append(command))
+    monkeypatch.setattr(backup, "prune", lambda cfg, **kw: ["20260101-000000"])
 
     code = cli.main(["--config", str(write_conf(tmp_path)), "backup", "--source", str(src)])
     out = capsys.readouterr().out
@@ -78,7 +78,7 @@ def test_backup_failure_reports_stderr(tmp_path: Path, capsys, monkeypatch):
     monkeypatch.setattr(
         backup,
         "run",
-        lambda command: (_ for _ in ()).throw(
+        lambda command, **kw: (_ for _ in ()).throw(
             subprocess.CalledProcessError(1, command, stderr="nas unreachable")
         ),
     )
@@ -97,7 +97,7 @@ def test_bad_source(tmp_path: Path, capsys):
 
 def test_backup_list(tmp_path: Path, capsys, monkeypatch):
     monkeypatch.setattr(
-        backup, "list_versions", lambda cfg: ["20261201-100000", "20261216-090000"]
+        backup, "list_versions", lambda cfg, **kw: ["20261201-100000", "20261216-090000"]
     )
     code = cli.main(["--config", str(write_conf(tmp_path)), "backup", "list"])
     assert code == 0
@@ -105,21 +105,64 @@ def test_backup_list(tmp_path: Path, capsys, monkeypatch):
 
 
 def test_backup_list_empty(tmp_path: Path, capsys, monkeypatch):
-    monkeypatch.setattr(backup, "list_versions", lambda cfg: [])
+    monkeypatch.setattr(backup, "list_versions", lambda cfg, **kw: [])
     code = cli.main(["--config", str(write_conf(tmp_path)), "backup", "list"])
     assert code == 0
     assert capsys.readouterr().out.strip() == "no versions"
 
 
 def test_backup_search(tmp_path: Path, capsys, monkeypatch):
-    monkeypatch.setattr(backup, "search", lambda cfg, path: ["current", "20261201-100000"])
+    monkeypatch.setattr(backup, "search", lambda cfg, path, **kw: ["current", "20261201-100000"])
     code = cli.main(["--config", str(write_conf(tmp_path)), "backup", "search", "Documents/a"])
     assert code == 0
     assert capsys.readouterr().out.splitlines() == ["current", "20261201-100000"]
 
 
 def test_backup_search_missing(tmp_path: Path, capsys, monkeypatch):
-    monkeypatch.setattr(backup, "search", lambda cfg, path: [])
+    monkeypatch.setattr(backup, "search", lambda cfg, path, **kw: [])
     code = cli.main(["--config", str(write_conf(tmp_path)), "backup", "search", "nope"])
     assert code == 1
     assert "not found" in capsys.readouterr().out
+
+
+def test_verbose_both_positions(tmp_path: Path, monkeypatch):
+    seen = {}
+
+    def fake_list(cfg, **kw):
+        seen.update(kw)
+        return []
+
+    monkeypatch.setattr(backup, "list_versions", fake_list)
+    conf = str(write_conf(tmp_path))
+
+    cli.main(["-v", "--config", conf, "backup", "list"])
+    assert seen["verbosity"] == 1
+    cli.main(["-v", "--config", conf, "backup", "list", "-v"])
+    assert seen["verbosity"] == 2
+    cli.main(["--config", conf, "backup", "-vv", "list"])
+    assert seen["verbosity"] == 2
+
+
+def test_verbose_adds_rclone_flags(tmp_path: Path, capsys):
+    src = tmp_path / "home"
+    src.mkdir()
+    excludes = tmp_path / "exclude.txt"
+    excludes.write_text("*.tmp\n")
+    orig = backup.default_exclude_file
+    backup.default_exclude_file = lambda: excludes
+    try:
+        code = cli.main(
+            [
+                "-vv",
+                "--config",
+                str(write_conf(tmp_path)),
+                "backup",
+                "--source",
+                str(src),
+                "--dry-run",
+            ]
+        )
+    finally:
+        backup.default_exclude_file = orig
+    assert code == 0
+    assert capsys.readouterr().out.rstrip().endswith("-vv")

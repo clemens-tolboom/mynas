@@ -12,6 +12,15 @@ STAMP_FORMAT = "%Y%m%d-%H%M%S"
 EXCLUDE_DIR = Path(__file__).resolve().parents[2] / "config"
 
 
+def rclone_flags(verbosity: int = 0) -> list[str]:
+    """Map -v count to rclone verbosity flags."""
+    if verbosity >= 2:
+        return ["-vv"]
+    if verbosity == 1:
+        return ["-v"]
+    return []
+
+
 def stamp(now: datetime | None = None) -> str:
     """Version folder name for this run."""
     return (now or datetime.now()).strftime(STAMP_FORMAT)
@@ -48,6 +57,7 @@ def sync_command(
     cfg: Config,
     stamp_str: str,
     exclude_file: Path | None = None,
+    verbosity: int = 0,
 ) -> list[str]:
     """The rclone sync command for one backup run."""
     if not source.is_dir():
@@ -63,32 +73,50 @@ def sync_command(
         "--exclude-from",
         str(excludes),
         "--create-empty-src-dirs",
+        *rclone_flags(verbosity),
     ]
 
 
-def run(command: list[str]) -> None:
-    """Run rclone; raise CalledProcessError with stderr on failure."""
-    result = subprocess.run(command, capture_output=True, text=True)
+def _stderr(verbosity: int):
+    """Live stderr when verbose, captured otherwise."""
+    return None if verbosity else subprocess.PIPE
+
+
+def run(command: list[str], verbosity: int = 0) -> None:
+    """Run rclone; raise CalledProcessError on failure."""
+    if verbosity:
+        result = subprocess.run(command, check=False)
+    else:
+        result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:
-        raise subprocess.CalledProcessError(result.returncode, command, stderr=result.stderr)
+        stderr = None if verbosity else result.stderr
+        raise subprocess.CalledProcessError(result.returncode, command, stderr=stderr)
 
 
-def list_versions(cfg: Config) -> list[str]:
+def list_versions(cfg: Config, verbosity: int = 0) -> list[str]:
     """Version folder names, sorted oldest first."""
+    command = [
+        "rclone",
+        "lsf",
+        "--dirs-only",
+        f"{versions_path(cfg)}/",
+        *rclone_flags(verbosity),
+    ]
     result = subprocess.run(
-        ["rclone", "lsf", "--dirs-only", f"{versions_path(cfg)}/"],
-        capture_output=True,
+        command,
+        stdout=subprocess.PIPE,
+        stderr=_stderr(verbosity),
         text=True,
     )
     if result.returncode != 0:
         if "not found" in (result.stderr or "").lower():
             return []
-        raise subprocess.CalledProcessError(result.returncode, "rclone lsf", stderr=result.stderr)
+        raise subprocess.CalledProcessError(result.returncode, command, stderr=result.stderr)
     names = (line.strip().rstrip("/") for line in result.stdout.splitlines())
     return sorted(name for name in names if name)
 
 
-def search(cfg: Config, path: Path) -> list[str]:
+def search(cfg: Config, path: Path, verbosity: int = 0) -> list[str]:
     """Where a home-relative path exists: current and/or version stamps."""
     target = path.expanduser().resolve()
     try:
@@ -99,13 +127,16 @@ def search(cfg: Config, path: Path) -> list[str]:
         raise ValueError("give a path inside home")
 
     places = [("current", current_path(cfg))]
-    places += [(name, f"{versions_path(cfg)}/{name}") for name in list_versions(cfg)]
+    places += [
+        (name, f"{versions_path(cfg)}/{name}") for name in list_versions(cfg, verbosity=verbosity)
+    ]
 
     hits = []
     for label, base in places:
         result = subprocess.run(
-            ["rclone", "lsf", f"{base}/{rel.as_posix()}"],
-            capture_output=True,
+            ["rclone", "lsf", f"{base}/{rel.as_posix()}", *rclone_flags(verbosity)],
+            stdout=subprocess.PIPE,
+            stderr=_stderr(verbosity),
             text=True,
         )
         if result.returncode == 0:
@@ -113,9 +144,9 @@ def search(cfg: Config, path: Path) -> list[str]:
     return hits
 
 
-def prune(cfg: Config, now: datetime | None = None) -> list[str]:
+def prune(cfg: Config, now: datetime | None = None, verbosity: int = 0) -> list[str]:
     """Remove old and empty version folders; return what was removed."""
-    stamp_names = list_versions(cfg)
+    stamp_names = list_versions(cfg, verbosity=verbosity)
     dated = []
     for name in stamp_names:
         try:
@@ -139,17 +170,24 @@ def prune(cfg: Config, now: datetime | None = None) -> list[str]:
             removed.update(name for _, name in dated[:-keep])
 
     for name in sorted(removed):
-        run(["rclone", "purge", f"{versions_path(cfg)}/{name}"])
+        run(
+            ["rclone", "purge", f"{versions_path(cfg)}/{name}", *rclone_flags(verbosity)],
+            verbosity=verbosity,
+        )
 
     kept = [name for _, name in dated if name not in removed]
     for name in kept:
         result = subprocess.run(
-            ["rclone", "lsf", f"{versions_path(cfg)}/{name}"],
-            capture_output=True,
+            ["rclone", "lsf", f"{versions_path(cfg)}/{name}", *rclone_flags(verbosity)],
+            stdout=subprocess.PIPE,
+            stderr=_stderr(verbosity),
             text=True,
         )
         if result.returncode == 0 and not result.stdout.strip():
-            run(["rclone", "purge", f"{versions_path(cfg)}/{name}"])
+            run(
+                ["rclone", "purge", f"{versions_path(cfg)}/{name}", *rclone_flags(verbosity)],
+                verbosity=verbosity,
+            )
             removed.add(name)
 
     return sorted(removed)
