@@ -1,0 +1,3 @@
+- commit on every feature
+- use bin/commit capable to commit based on ./scratch/files.json
+- commit may have extension like .ts (bun/deno project) or .py (in python projects)
