@@ -109,7 +109,7 @@ def list_versions(cfg: Config, verbosity: int = 0) -> list[str]:
         text=True,
     )
     if result.returncode != 0:
-        if "not found" in (result.stderr or "").lower():
+        if result.returncode == 3 or "not found" in (result.stderr or "").lower():
             return []
         raise subprocess.CalledProcessError(result.returncode, command, stderr=result.stderr)
     names = (line.strip().rstrip("/") for line in result.stdout.splitlines())

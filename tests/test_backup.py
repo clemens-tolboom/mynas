@@ -197,3 +197,12 @@ def test_run_streams_when_verbose(monkeypatch):
     backup.run(["rclone", "lsf", "nas:", "-v"], verbosity=1)
     assert "capture_output" not in seen
     assert "stdout" not in seen
+
+
+def test_list_versions_missing_dir_exit3(monkeypatch):
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda command, **kw: fake_result(command, 3, err=""),
+    )
+    assert backup.list_versions(CFG, verbosity=1) == []
