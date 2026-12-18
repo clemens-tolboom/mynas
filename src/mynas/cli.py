@@ -33,6 +33,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_verbose(parser, "verbose")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("check", help="check the required config files exist")
 
     run = commands.add_parser("backup", help="sync home to the NAS")
     add_verbose(run, "verbose_backup")
@@ -52,7 +53,9 @@ def build_parser() -> argparse.ArgumentParser:
 def cmd_backup(args: argparse.Namespace, cfg: Config, verbose: int) -> int:
     stamp_str = backup.stamp()
     try:
-        command = backup.sync_command(args.source, cfg, stamp_str, verbosity=verbose)
+        command = backup.sync_command(
+            args.source, cfg, stamp_str, verbosity=verbose, config_path=args.config
+        )
     except (ValueError, FileNotFoundError) as err:
         print(err, file=sys.stderr)
         return 2
@@ -107,8 +110,37 @@ def cmd_search(cfg: Config, path: Path, verbose: int) -> int:
     return 0
 
 
+def cmd_check(config_path: Path) -> int:
+    ok = True
+    try:
+        config_mod.load(config_path)
+    except FileNotFoundError:
+        print(f"missing {config_path}")
+        ok = False
+    except ValueError as err:
+        print(f"invalid {config_path}: {err}")
+        ok = False
+    else:
+        print(f"ok      {config_path}")
+
+    try:
+        excludes = backup.default_exclude_file(config_path)
+    except ValueError as err:
+        print(f"invalid {err}")
+        return 1
+    if excludes.is_file():
+        print(f"ok      {excludes}")
+    else:
+        print(f"missing {excludes}")
+        ok = False
+    return 0 if ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "check":
+        return cmd_check(args.config)
+
     verbose = sum(getattr(args, dest, 0) or 0 for dest in VERBOSE_DESTS)
 
     try:

@@ -1,10 +1,24 @@
 """Read the per-device mynas.conf."""
 
+import os
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-DEFAULT_PATH = Path.home() / ".config" / "mynas" / "mynas.conf"
+
+def config_dir() -> Path:
+    """Default config folder: ~/.config/mynas, or %APPDATA%/mynas on Windows."""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA")
+        root = Path(base) if base else Path.home() / "AppData" / "Roaming"
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME")
+        root = Path(base) if base else Path.home() / ".config"
+    return root / "mynas"
+
+
+DEFAULT_PATH = config_dir() / "mynas.conf"
 
 REQUIRED = ("DEVICE_OWNER", "DEVICE_MACHINE", "NAS_ACCOUNT", "NAS_HOME_PREFIX")
 

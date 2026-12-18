@@ -5,11 +5,11 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from mynas import config as config_mod
 from mynas.config import Config
 
 REMOTE = "nas"
 STAMP_FORMAT = "%Y%m%d-%H%M%S"
-EXCLUDE_DIR = Path(__file__).resolve().parents[2] / "config"
 
 
 def rclone_flags(verbosity: int = 0) -> list[str]:
@@ -38,18 +38,19 @@ def versions_path(cfg: Config) -> str:
     return f"{backup_root(cfg)}/versions"
 
 
-def default_exclude_file() -> Path:
-    """Exclude file for this OS, from the repo's config/ folder."""
+def exclude_name() -> str:
+    """OS part of the runtime exclude file name."""
     if sys.platform == "darwin":
-        name = "macos"
-    elif sys.platform.startswith("linux"):
-        name = "linux"
-    else:
-        raise ValueError(f"no exclude file for platform {sys.platform}")
-    path = EXCLUDE_DIR / name / "backup-exclude.txt"
-    if not path.is_file():
-        raise FileNotFoundError(f"exclude file missing: {path}")
-    return path
+        return "macos"
+    if sys.platform.startswith("linux"):
+        return "linux"
+    raise ValueError(f"no exclude file for platform {sys.platform}")
+
+
+def default_exclude_file(config_path: Path | None = None) -> Path:
+    """Exclude file next to the config file, e.g. backup-exclude-macos.txt."""
+    config_path = config_path or config_mod.DEFAULT_PATH
+    return config_path.parent / f"backup-exclude-{exclude_name()}.txt"
 
 
 def sync_command(
@@ -58,11 +59,14 @@ def sync_command(
     stamp_str: str,
     exclude_file: Path | None = None,
     verbosity: int = 0,
+    config_path: Path | None = None,
 ) -> list[str]:
     """The rclone sync command for one backup run."""
     if not source.is_dir():
         raise ValueError(f"not a directory: {source}")
-    excludes = exclude_file or default_exclude_file()
+    excludes = exclude_file or default_exclude_file(config_path)
+    if not excludes.is_file():
+        raise FileNotFoundError(f"exclude file missing: {excludes}")
     return [
         "rclone",
         "sync",

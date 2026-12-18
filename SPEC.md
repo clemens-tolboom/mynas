@@ -27,8 +27,10 @@ The home directory is the tree root, so `~/Documents/x` is `current/Documents/x`
 
 ## Excludes
 
-One exclude file per OS, e.g. `config/macos/backup-exclude.txt`, passed to rclone
-as `--exclude-from`. Patterns are relative to the home directory.
+One exclude file per OS on the device, e.g. `~/.config/mynas/backup-exclude-macos.txt`,
+next to the config file and passed to rclone as `--exclude-from`. Copy it there
+manually from the repo's `config/<os>/backup-exclude.txt`. Patterns are relative to
+the home directory.
 
 ## Prune
 
@@ -41,6 +43,7 @@ Empty version folders are removed.
 
 ## Commands
 
+- `mynas check` — check the config and exclude files exist
 - `mynas backup [--dry-run]` — sync home to `current/`, changed files to `versions/<stamp>/`
 - `mynas backup list` — list version stamps
 - `mynas backup search <path>` — path is relative to home, or absolute; show `current`

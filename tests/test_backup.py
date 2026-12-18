@@ -206,3 +206,9 @@ def test_list_versions_missing_dir_exit3(monkeypatch):
         lambda command, **kw: fake_result(command, 3, err=""),
     )
     assert backup.list_versions(CFG, verbosity=1) == []
+
+
+def test_default_exclude_file_next_to_config(tmp_path: Path):
+    conf = tmp_path / "mynas.conf"
+    expected = tmp_path / f"backup-exclude-{backup.exclude_name()}.txt"
+    assert backup.default_exclude_file(conf) == expected

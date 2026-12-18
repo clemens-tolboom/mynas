@@ -28,7 +28,7 @@ def test_dry_run_prints_command(tmp_path: Path, capsys):
     excludes.write_text("*.tmp\n")
 
     orig = backup.default_exclude_file
-    backup.default_exclude_file = lambda: excludes
+    backup.default_exclude_file = lambda config_path: excludes
     try:
         code = cli.main(
             ["--config", str(write_conf(tmp_path)), "backup", "--source", str(src), "--dry-run"]
@@ -57,7 +57,7 @@ def test_backup_ok(tmp_path: Path, capsys, monkeypatch):
     excludes = tmp_path / "exclude.txt"
     excludes.write_text("*.tmp\n")
     calls = []
-    monkeypatch.setattr(backup, "default_exclude_file", lambda: excludes)
+    monkeypatch.setattr(backup, "default_exclude_file", lambda config_path: excludes)
     monkeypatch.setattr(backup, "run", lambda command, **kw: calls.append(command))
     monkeypatch.setattr(backup, "prune", lambda cfg, **kw: ["20260101-000000"])
 
@@ -74,7 +74,9 @@ def test_backup_ok(tmp_path: Path, capsys, monkeypatch):
 def test_backup_failure_reports_stderr(tmp_path: Path, capsys, monkeypatch):
     src = tmp_path / "home"
     src.mkdir()
-    monkeypatch.setattr(backup, "default_exclude_file", lambda: tmp_path / "e")
+    excludes = tmp_path / "e"
+    excludes.write_text("")
+    monkeypatch.setattr(backup, "default_exclude_file", lambda config_path: excludes)
     monkeypatch.setattr(
         backup,
         "run",
@@ -149,7 +151,7 @@ def test_verbose_adds_rclone_flags(tmp_path: Path, capsys):
     excludes = tmp_path / "exclude.txt"
     excludes.write_text("*.tmp\n")
     orig = backup.default_exclude_file
-    backup.default_exclude_file = lambda: excludes
+    backup.default_exclude_file = lambda config_path: excludes
     try:
         code = cli.main(
             [
@@ -166,3 +168,32 @@ def test_verbose_adds_rclone_flags(tmp_path: Path, capsys):
         backup.default_exclude_file = orig
     assert code == 0
     assert capsys.readouterr().out.rstrip().endswith("-vv")
+
+
+def test_check_ok(tmp_path: Path, capsys):
+    conf = write_conf(tmp_path)
+    excludes = backup.default_exclude_file(conf)
+    excludes.write_text("*.tmp\n")
+    code = cli.main(["--config", str(conf), "check"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert f"ok      {conf}" in out
+    assert f"ok      {excludes}" in out
+
+
+def test_check_missing(tmp_path: Path, capsys):
+    conf = tmp_path / "mynas.conf"
+    code = cli.main(["--config", str(conf), "check"])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert f"missing {conf}" in out
+    assert "missing " in out and "backup-exclude-" in out
+
+
+def test_check_invalid_config(tmp_path: Path, capsys):
+    conf = tmp_path / "mynas.conf"
+    conf.write_text("DEVICE_OWNER=clemens\n")
+    code = cli.main(["--config", str(conf), "check"])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert f"invalid {conf}: missing keys" in out

@@ -60,3 +60,21 @@ def test_prune_keys_optional(tmp_path: Path):
     cfg = config.load(path)
     assert cfg.nas_prune_count is None
     assert cfg.nas_prune_age_days is None
+
+
+def test_config_dir_windows(monkeypatch, tmp_path):
+    monkeypatch.setattr(config.sys, "platform", "win32")
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    assert config.config_dir() == tmp_path / "mynas"
+
+
+def test_config_dir_xdg(monkeypatch, tmp_path):
+    monkeypatch.setattr(config.sys, "platform", "darwin")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    assert config.config_dir() == tmp_path / "mynas"
+
+
+def test_config_dir_default(monkeypatch):
+    monkeypatch.setattr(config.sys, "platform", "darwin")
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    assert config.config_dir() == Path.home() / ".config" / "mynas"
