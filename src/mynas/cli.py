@@ -167,7 +167,8 @@ def cmd_check(config_path: Path) -> int:
             ok = False
         else:
             print(f"ok      {name} ({source.owner}): {source.origin} -> {source.destination}")
-            print(f"ok      {source.excludes}")
+            for path in source.exclude_files:
+                print(f"ok      {path}")
     return 0 if ok else 1
 
 

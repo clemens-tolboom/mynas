@@ -1,0 +1,52 @@
+# Shared macOS home directory exclusions for rclone.
+# Syntax: https://rclone.org/filtering/
+# One pattern per line. Lines starting with # are comments.
+
+# --- never back up secrets / rclone itself -------------------------------
+.config/rclone/**
+.ssh/id_*
+.aws/**
+.gnupg/**
+.netrc
+.git-credentials
+.codex/auth.json
+.pi/agent/auth.json
+
+# --- caches / temp / rebuildable junk (macOS) ----------------------------
+.cache/**
+Library/Caches/**
+Library/Logs/**
+Library/Containers/com.apple.Safari/Data/Library/Caches/**
+Library/Application Support/Code/Cache/**
+Library/Application Support/Code/CachedData/**
+Library/Application Support/Google/Chrome/**/Cache/**
+Library/Application Support/Firefox/Profiles/*/cache2/**
+
+# Development caches and build outputs
+.gradle/caches/**
+.npm/_cacache/**
+node_modules/**
+target/**
+.cargo/registry/**
+.rustup/toolchains/**
+.pixi/**
+.venv/**
+venv/**
+__pycache__/**
+*.pyc
+.mypy_cache/**
+.pytest_cache/**
+.ruff_cache/**
+.tox/**
+*.egg-info/**
+tmp/**
+.tmp/**
+
+# --- temp / OS noise ------------------------------------------------------
+/.Trash/**
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.swp
+~$*

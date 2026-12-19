@@ -1,0 +1,35 @@
+# Shared Windows user profile exclusions for rclone.
+# Use forward slashes and paths relative to the profile directory.
+
+# Credentials
+/AppData/Roaming/rclone/**
+/.config/rclone/**
+/.ssh/id_*
+/.aws/**
+/.gnupg/**
+/.netrc
+/.git-credentials
+/.codex/auth.json
+
+# Registry hives, caches, temporary files and downloaded models
+/NTUSER.DAT*
+/ntuser.dat*
+/AppData/Local/Microsoft/Windows/UsrClass.dat*
+/AppData/Local/Microsoft/Windows/INetCache/**
+/AppData/Local/Temp/**
+/AppData/Local/mynas/Logs/**
+/AppData/Local/npm-cache/**
+/AppData/Local/pip/Cache/**
+/.cache/**
+/.ollama/models/**
+Thumbs.db
+desktop.ini
+*.tmp
+~$*
+
+# Rebuildable environments
+node_modules/**
+.pixi/**
+.venv/**
+__pycache__/**
+*.pyc

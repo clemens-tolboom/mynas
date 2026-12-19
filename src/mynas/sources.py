@@ -16,6 +16,13 @@ class Source:
     nas_remote: str
     origin: Path | str  # Local directory or named rclone remote.
     excludes: Path
+    template_excludes: Path | None = None
+
+    @property
+    def exclude_files(self) -> tuple[Path, ...]:
+        if self.template_excludes is None:
+            return (self.excludes,)
+        return (self.template_excludes, self.excludes)
 
     @property
     def destination(self) -> str:
@@ -26,10 +33,11 @@ class Source:
         """Check sync inputs locally without contacting either remote."""
         if isinstance(self.origin, Path) and not self.origin.is_dir():
             raise ValueError(f"not a directory: {self.origin}")
-        if not self.excludes.is_file():
-            raise FileNotFoundError(f"exclude file missing: {self.excludes}")
-        with self.excludes.open("rb"):
-            pass
+        for path in self.exclude_files:
+            if not path.is_file():
+                raise FileNotFoundError(f"exclude file missing: {path}")
+            with path.open("rb"):
+                pass
 
 
 def _remote(values: dict[str, str], key: str) -> str:
@@ -52,9 +60,17 @@ def load_source(config: Config, name: str) -> Source:
     local = name.startswith("device/")
     keys = ("OWNER", "NAS_ACCOUNT", "NAS_REMOTE", "SOURCE_PATH" if local else "SOURCE_REMOTE")
     require(values, keys, path)
-    unknown = values.keys() - set(keys)
+    optional = {"EXCLUDE_TEMPLATE"} if local else set()
+    unknown = values.keys() - set(keys) - optional
     if unknown:
         raise ValueError(f"unexpected keys in {path}: {', '.join(sorted(unknown))}")
+
+    template_excludes = None
+    if "EXCLUDE_TEMPLATE" in values:
+        template = values["EXCLUDE_TEMPLATE"]
+        if template not in ("macos", "linux", "windows"):
+            raise ValueError("EXCLUDE_TEMPLATE must be macos, linux or windows")
+        template_excludes = config.directory / "templates" / template / "excludes.txt"
 
     account = values["NAS_ACCOUNT"]
     if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", account):
@@ -72,4 +88,13 @@ def load_source(config: Config, name: str) -> Source:
         if origin == nas_remote:
             raise ValueError("SOURCE_REMOTE and NAS_REMOTE must be different")
 
-    return Source(config, name, values["OWNER"], account, nas_remote, origin, excludes)
+    return Source(
+        config=config,
+        name=name,
+        owner=values["OWNER"],
+        nas_account=account,
+        nas_remote=nas_remote,
+        origin=origin,
+        excludes=excludes,
+        template_excludes=template_excludes,
+    )

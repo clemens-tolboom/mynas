@@ -37,13 +37,15 @@ def versions_path(source: Source) -> str:
 def sync_command(source: Source, stamp_str: str, verbosity: int = 0) -> list[str]:
     """The rclone sync command for one backup run."""
     source.check_inputs()
+    filters = []
+    for path in source.exclude_files:
+        filters.extend(["--exclude-from", str(path)])
     # The log changes during sync, even if a custom exclude file omits it.
-    log_filter = []
     if source.config.log_enabled and isinstance(source.origin, Path):
         root = source.origin.resolve()
         path = log_path().resolve()
         if path.is_relative_to(root):
-            log_filter = ["--exclude", f"/{path.relative_to(root).as_posix()}"]
+            filters.extend(["--exclude", f"/{path.relative_to(root).as_posix()}"])
     return [
         "rclone",
         "sync",
@@ -51,9 +53,7 @@ def sync_command(source: Source, stamp_str: str, verbosity: int = 0) -> list[str
         current_path(source),
         "--backup-dir",
         f"{versions_path(source)}/{stamp_str}",
-        "--exclude-from",
-        str(source.excludes),
-        *log_filter,
+        *filters,
         "--create-empty-src-dirs",
         *rclone_flags(verbosity),
     ]

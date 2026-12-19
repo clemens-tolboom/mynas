@@ -1,0 +1,35 @@
+# Shared Linux home directory exclusions for rclone.
+# Patterns are relative to the selected source directory.
+
+# Credentials
+.config/rclone/**
+.ssh/id_*
+.aws/**
+.gnupg/**
+.netrc
+.git-credentials
+.codex/auth.json
+.pi/agent/auth.json
+
+# User caches, trash, logs and downloaded models
+/.cache/**
+/.local/share/Trash/**
+/.local/state/mynas/**
+/.ollama/models/**
+/.npm/_cacache/**
+/.gradle/caches/**
+/.cargo/registry/**
+/.rustup/toolchains/**
+
+# Rebuildable environments and temporary files
+node_modules/**
+.pixi/**
+.venv/**
+__pycache__/**
+.mypy_cache/**
+.pytest_cache/**
+.ruff_cache/**
+*.pyc
+*.tmp
+*.swp
+*~

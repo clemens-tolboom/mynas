@@ -36,6 +36,13 @@ containing the selected `mynas.conf` is the base for all source lookups.
 ```text
 ~/.config/mynas/
 ├── mynas.conf
+├── templates/
+│   ├── macos/
+│   │   └── excludes.txt
+│   ├── linux/
+│   │   └── excludes.txt
+│   └── windows/
+│       └── excludes.txt
 ├── device/
 │   └── mac-mini/
 │       ├── config.conf
@@ -79,6 +86,7 @@ OWNER=clemens
 NAS_ACCOUNT=clemens
 NAS_REMOTE=nas-clemens:
 SOURCE_PATH=~
+EXCLUDE_TEMPLATE=macos
 ```
 
 `SOURCE_PATH` selects an absolute directory or a path starting with `~`.
@@ -103,12 +111,34 @@ Configure the named remotes and credentials separately in rclone. Use the
 trailing colon on each remote name. Verify that each NAS login belongs to the
 intended family member. mynas cannot infer the login from a folder name.
 
-### Excludes
+### Shared and device-specific exclusions
 
-Every source needs a readable `excludes.txt` file beside its `config.conf`. Put one
-rclone exclude pattern per line, relative to that source's root. An empty file
-means no user-defined exclusions. Review the patterns separately for each
-source. A Mac home directory and a cloud drive need different rules.
+Every source has an `excludes.txt` beside its `config.conf`. Devices can also
+select one shared file with `EXCLUDE_TEMPLATE`. The available templates are
+[macos](config/templates/macos/excludes.txt),
+[linux](config/templates/linux/excludes.txt) and
+[windows](config/templates/windows/excludes.txt).
+
+For example, the Mac mini uses both of these files.
+
+| File | What belongs here |
+| --- | --- |
+| `templates/macos/excludes.txt` | Common rules such as macOS caches and logs |
+| `device/mac-mini/excludes.txt` | Choices for this Mac such as `/Nextcloud/**` and `/Nextcloud2/**` |
+
+Each line is an rclone pattern relative to the source root. A match in
+either file excludes the item. Device rules can add exclusions but cannot
+undo a shared rule. Leave the device file empty if the template is enough.
+
+For four Linux machines, set `EXCLUDE_TEMPLATE=linux` in each device's
+`config.conf`. Maintain the common rules in one file and distribute that
+file to `templates/linux/excludes.txt` beside each installation's
+`mynas.conf`. Each machine keeps its own additions. mynas reads the files
+on each run and does not distribute updates between machines.
+
+Omit `EXCLUDE_TEMPLATE` to keep using a standalone device file. Cloud sources
+always use their own exclusions. `mynas check` lists the files in use.
+A missing or unreadable file blocks the affected source.
 
 ## NAS history
 
@@ -156,8 +186,9 @@ availability or NAS permissions. The dry run prints the sync commands only.
 2. Create a directory for each desired source as shown in [config](config/).
    Move the owner and NAS account settings into its `config.conf` and choose the
    corresponding rclone remote. The directory name replaces `DEVICE_MACHINE`.
-3. Put your existing Mac exclude rules in `device/mac-mini/excludes.txt`. Review
-   the cloud exclusions separately.
+3. If using the Mac example, install both `templates/macos/excludes.txt` and
+   `device/mac-mini/excludes.txt`. Keep any personal rules in the device
+   file. Review the cloud exclusions separately.
 4. List only the sources this machine should run. An old config without
    `SOURCES` fails validation. There is no automatic conversion.
 5. Check the configuration and preview the paths before syncing. The

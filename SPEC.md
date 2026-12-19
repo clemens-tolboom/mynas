@@ -22,8 +22,14 @@ examples and migration from the earlier single-device layout.
 
 ## Excludes
 
-Each source's `excludes.txt` file is passed to rclone as `--exclude-from`.
-Patterns are relative to that source's root.
+Every source requires its own `excludes.txt`. A device can also set
+`EXCLUDE_TEMPLATE` to `macos`, `linux` or `windows` in its `config.conf`.
+The shared file is `templates/<os>/excludes.txt` under the main config
+directory. Cloud accounts use only their own file.
+
+mynas passes each file to rclone with `--exclude-from`. Patterns are
+relative to the source root and exclusions from both files apply.
+The source fails validation if any selected file is missing or unreadable.
 
 ## Prune
 

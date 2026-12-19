@@ -1,6 +1,6 @@
 [project]
 name = "mynas"
-version = "0.1.8"
+version = "0.1.9"
 requires-python = ">=3.15"
 description = "Backup tool around rclone, one shared library"
 

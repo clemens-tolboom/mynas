@@ -1,58 +1,8 @@
-# rclone sync --exclude-from file
-# Syntax: https://rclone.org/filtering/
-# One pattern per line. Lines starting with # are comments.
-
-# --- never back up secrets / rclone itself -------------------------------
-.config/rclone/**
-.ssh/id_*
-.aws/**
-.gnupg/**
-.netrc
-.git-credentials
-.codex/auth.json
-.pi/agent/auth.json
-
-# --- caches / temp / rebuildable junk (macOS) ----------------------------
-.cache/**
-Library/Caches/**
-Library/Logs/**
-Library/Containers/com.apple.Safari/Data/Library/Caches/**
-Library/Application Support/Code/Cache/**
-Library/Application Support/Code/CachedData/**
-Library/Application Support/Google/Chrome/**/Cache/**
-Library/Application Support/Firefox/Profiles/*/cache2/**
-
-# --- caches / temp / rebuildable junk (Linux) ----------------------------
+# Extra rules for the Mac mini. Shared macOS rules are in templates/macos/excludes.txt.
 .local/share/Trash/**
 .local/share/Steam/**
 cache/**
 snap/**
-.gradle/caches/**
-.npm/_cacache/**
-node_modules/**
-target/**
-.cargo/registry/**
-.rustup/toolchains/**
-.pixi/**
-.venv/**
-venv/**
-__pycache__/**
-*.pyc
-.mypy_cache/**
-.pytest_cache/**
-.ruff_cache/**
-.tox/**
-*.egg-info/**
-tmp/**
-.tmp/**
-
-# --- temp / OS noise ------------------------------------------------------
-.DS_Store
-Thumbs.db
-desktop.ini
-*.tmp
-*.swp
-~$*
 
 # --- top-level noise: only when $HOME itself is the source -----------------
 # Leading "/" = anchored at the backup source, so a folder named "Library"
@@ -64,7 +14,6 @@ desktop.ini
 /Pictures/**
 /Nextcloud/**
 /Nextcloud2/**
-/.Trash/**
 /.colima/**
 /.docker/**
 /.ollama/**

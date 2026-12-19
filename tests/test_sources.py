@@ -71,6 +71,54 @@ def test_new_config_never_uses_old_excludes(settings):
         source.check_inputs()
 
 
+def test_devices_share_only_the_selected_template(settings, capsys):
+    root = settings.parent
+    settings.write_text("NAS_HOME_PREFIX=homes\nSOURCES=device/linux-a,device/linux-b\n")
+    shared = root / "templates/linux/excludes.txt"
+    shared.parent.mkdir(parents=True)
+    shared.write_text("*.cache\n")
+    for machine in ("linux-a", "linux-b"):
+        folder = root / "device" / machine
+        folder.mkdir()
+        (folder / "config.conf").write_text(
+            f"OWNER=test\nNAS_ACCOUNT=test\nNAS_REMOTE=nas:\nSOURCE_PATH={root}\n"
+            "EXCLUDE_TEMPLATE=linux\n"
+        )
+        (folder / "excludes.txt").write_text(f"/{machine}/**\n")
+
+    args = ["--config", str(settings)]
+    assert cli.main([*args, "check"]) == 0
+    assert capsys.readouterr().out.count(str(shared)) == 2
+    assert cli.main([*args, "backup", "--dry-run"]) == 0
+    commands = capsys.readouterr().out.splitlines()
+    for command, machine in zip(commands, ("linux-a", "linux-b"), strict=True):
+        parts = shlex.split(command)
+        paths = [parts[i + 1] for i, flag in enumerate(parts) if flag == "--exclude-from"]
+        assert paths == [str(shared), str(root / "device" / machine / "excludes.txt")]
+
+
+@pytest.mark.parametrize("value", ["", "../linux", "other"])
+def test_invalid_device_template(settings, value):
+    path = settings.parent / "device/mac-mini/config.conf"
+    path.write_text(path.read_text() + f"EXCLUDE_TEMPLATE={value}\n")
+    with pytest.raises(ValueError, match="EXCLUDE_TEMPLATE"):
+        load_source(config.load(settings), "device/mac-mini")
+
+
+def test_missing_shared_rules_stop_the_device(settings, capsys):
+    path = settings.parent / "device/mac-mini/config.conf"
+    path.write_text(path.read_text() + "EXCLUDE_TEMPLATE=macos\n")
+    args = ["--config", str(settings)]
+    assert cli.main([*args, "check"]) == 1
+    missing = str(settings.parent / "templates/macos/excludes.txt")
+    assert missing in capsys.readouterr().out
+    assert cli.main([*args, "backup", "--dry-run"]) == 2
+    out = capsys.readouterr()
+    assert missing in out.err
+    assert "device/mac-mini" not in out.out
+    assert out.out.count("rclone sync ") == 2
+
+
 def test_only_listed_entries_are_eligible(settings, capsys, monkeypatch):
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: pytest.fail("unexpected rclone"))
     args = ["--config", str(settings)]
@@ -91,6 +139,7 @@ def test_only_listed_entries_are_eligible(settings, capsys, monkeypatch):
         ("SOURCE_REMOTE", "nas-alice:"),
         ("SOURCE_REMOTE", "/local/path"),
         ("SOURCE_PATH", "/local/path"),
+        ("EXCLUDE_TEMPLATE", "linux"),
     ],
 )
 def test_invalid_profile(settings, key, value):
@@ -174,7 +223,15 @@ def test_list_and_search_scope(settings, monkeypatch, capsys):
 
 
 @pytest.mark.skipif(not shutil.which("rclone"), reason="requires rclone")
-def test_local_rclone_round_trip(settings, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("template", "os_cache"),
+    [
+        ("macos", "Library/Caches"),
+        ("linux", ".local/share/Trash"),
+        ("windows", "AppData/Local/Temp"),
+    ],
+)
+def test_local_rclone_round_trip(settings, monkeypatch, capsys, template, os_cache):
     """Use only local aliases and a private rclone configuration in the test directory."""
     tmp = settings.parent
     for key in list(os.environ):
@@ -190,9 +247,19 @@ def test_local_rclone_round_trip(settings, monkeypatch, capsys):
     )
     for name in roots:
         (tmp / name).mkdir()
+    shared = Path("templates") / template / "excludes.txt"
+    (tmp / shared).parent.mkdir(parents=True)
+    shutil.copyfile(Path(__file__).parents[1] / "config" / shared, tmp / shared)
+    device = tmp / "device/mac-mini"
+    path = device / "config.conf"
+    path.write_text(path.read_text() + f"EXCLUDE_TEMPLATE={template}\n")
+    (device / "excludes.txt").write_text("skip-device.txt\n")
     for folder in ("alice-drive", "local files", "clemens-drive"):
         (tmp / folder / "test.txt").write_text(folder)
         (tmp / folder / "skip.tmp").write_text("skip")
+        (tmp / folder / "skip-device.txt").write_text("device only")
+        (tmp / folder / os_cache).mkdir(parents=True)
+        (tmp / folder / os_cache / "data.txt").write_text("shared rule")
 
     args = ["--config", str(settings), "backup"]
     assert cli.main(args) == 0
@@ -200,6 +267,10 @@ def test_local_rclone_round_trip(settings, monkeypatch, capsys):
     clemens = tmp / "nas-clemens/homes/clemens/backups"
     assert (alice / "current/test.txt").read_text() == "alice-drive"
     assert (clemens / "device/mac-mini/current/test.txt").read_text() == "local files"
+    assert not (clemens / "device/mac-mini/current" / os_cache / "data.txt").exists()
+    assert not (clemens / "device/mac-mini/current/skip-device.txt").exists()
+    assert (alice / "current" / os_cache / "data.txt").exists()
+    assert (alice / "current/skip-device.txt").exists()
     assert (clemens / "cloud/clemens-drive/current/test.txt").read_text() == "clemens-drive"
     assert not (alice / "current/skip.tmp").exists()
     assert not (tmp / "nas-clemens/homes/alice").exists()
