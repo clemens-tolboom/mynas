@@ -9,9 +9,7 @@ from mynas import config
 SAMPLE = """
 # comment
 
-DEVICE_OWNER=clemens
-DEVICE_MACHINE=mac-mini
-NAS_ACCOUNT=clemens
+SOURCES=device/mac-mini, cloud/gdrive-alice
 NAS_HOME_PREFIX=homes
 """
 
@@ -20,8 +18,9 @@ def test_load_sample(tmp_path: Path):
     path = tmp_path / "mynas.conf"
     path.write_text(SAMPLE)
     cfg = config.load(path)
-    assert cfg.device_machine == "mac-mini"
-    assert cfg.backup_path() == "homes/clemens/backups/device-mac-mini"
+    assert cfg.directory == tmp_path
+    assert cfg.sources == ("device/mac-mini", "cloud/gdrive-alice")
+    assert cfg.nas_home_prefix == "homes"
     assert cfg.log_enabled is False
     assert cfg.log_verbosity == 0
 
@@ -40,14 +39,28 @@ def test_invalid_logging_setting(tmp_path: Path, setting: str):
         config.load(path)
 
 
-def test_missing_key():
-    values = config.parse("DEVICE_OWNER=clemens\n")
-    assert "DEVICE_MACHINE" not in values
+def test_missing_sources(tmp_path):
+    with pytest.raises(ValueError, match="SOURCES"):
+        config.from_values({"NAS_HOME_PREFIX": "homes"}, tmp_path / "mynas.conf")
+
+
+@pytest.mark.parametrize(
+    "names",
+    ["", "other/name", "device/../cloud", "cloud/..", "/dev", "cloud/x,", "device/a,device/a"],
+)
+def test_bad_sources(names):
+    with pytest.raises(ValueError, match="SOURCES"):
+        config.parse_sources(names)
+
+
+def test_duplicate_setting():
+    with pytest.raises(ValueError, match="duplicate key: SOURCES"):
+        config.parse(SAMPLE + "SOURCES=device/b\n")
 
 
 def test_bad_key_case():
     with pytest.raises(ValueError, match="upper case"):
-        config.parse("device_owner=clemens\n")
+        config.parse("sources=device/mac-mini\n")
 
 
 def test_parse_age():

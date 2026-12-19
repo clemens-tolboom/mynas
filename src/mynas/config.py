@@ -1,4 +1,4 @@
-"""Read the per-device mynas.conf."""
+"""Shared settings and the ordered list of sources allowed on this machine."""
 
 import os
 import re
@@ -25,25 +25,20 @@ TEMPLATE_PATH = Path(__file__).with_name("dist.mynas.conf")
 if not TEMPLATE_PATH.is_file():
     TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "config" / "dist.mynas.conf"
 
-REQUIRED = ("DEVICE_OWNER", "DEVICE_MACHINE", "NAS_ACCOUNT", "NAS_HOME_PREFIX")
+REQUIRED = ("NAS_HOME_PREFIX", "SOURCES")
 
 AGE_UNITS = {"d": 1, "w": 7, "mo": 30, "yr": 365}
 
 
 @dataclass(frozen=True)
 class Config:
-    device_owner: str
-    device_machine: str
-    nas_account: str
+    directory: Path
+    sources: tuple[str, ...]
     nas_home_prefix: str
     nas_prune_count: int | None = None
     nas_prune_age_days: int | None = None
     log_enabled: bool = False
     log_verbosity: int = 0
-
-    def backup_path(self) -> str:
-        """Remote path on the NAS for this machine."""
-        return f"{self.nas_home_prefix}/{self.nas_account}/backups/device-{self.device_machine}"
 
 
 def parse(text: str) -> dict[str, str]:
@@ -59,8 +54,26 @@ def parse(text: str) -> dict[str, str]:
         key = key.strip()
         if key != key.upper() or not key:
             raise ValueError(f"key must be upper case: {key!r}")
+        if key in values:
+            raise ValueError(f"duplicate key: {key}")
         values[key] = value.strip()
     return values
+
+
+def require(values: dict[str, str], keys: tuple[str, ...], path: Path) -> None:
+    missing = [key for key in keys if not values.get(key)]
+    if missing:
+        raise ValueError(f"missing keys in {path}: {', '.join(missing)}")
+
+
+def parse_sources(text: str) -> tuple[str, ...]:
+    names = tuple(item.strip() for item in text.split(","))
+    for name in names:
+        if not re.fullmatch(r"(device|cloud)/[a-z0-9][a-z0-9-]*", name):
+            raise ValueError(f"invalid SOURCES entry {name!r}, expected device/name or cloud/name")
+    if len(set(names)) != len(names):
+        raise ValueError("duplicate entry in SOURCES")
+    return names
 
 
 def parse_age(text: str) -> int:
@@ -85,11 +98,14 @@ def missing_optional_settings(values: dict[str, str]) -> list[str]:
 
 def from_values(values: dict[str, str], path: Path) -> Config:
     """Validate parsed settings and build the runtime config."""
-    missing = [key for key in REQUIRED if not values.get(key)]
-    if missing:
-        raise ValueError(f"missing keys in {path}: {', '.join(missing)}")
+    require(values, REQUIRED, path)
+    prefix = values["NAS_HOME_PREFIX"]
+    if ":" in prefix or "\\" in prefix or ".." in prefix.split("/"):
+        raise ValueError("invalid NAS_HOME_PREFIX")
 
     count_raw = values.get("NAS_PRUNE_COUNT")
+    if count_raw and not count_raw.isdecimal():
+        raise ValueError("NAS_PRUNE_COUNT must be a non-negative integer")
     age_raw = values.get("NAS_PRUNE_AGE")
     enabled = (values.get("LOG_ENABLED") or "false").lower()
     if enabled not in ("true", "false"):
@@ -98,10 +114,9 @@ def from_values(values: dict[str, str], path: Path) -> Config:
     if verbosity not in ("0", "1", "2"):
         raise ValueError("LOG_VERBOSITY must be 0, 1 or 2")
     return Config(
-        device_owner=values["DEVICE_OWNER"],
-        device_machine=values["DEVICE_MACHINE"],
-        nas_account=values["NAS_ACCOUNT"],
-        nas_home_prefix=values["NAS_HOME_PREFIX"],
+        directory=path.parent,
+        sources=parse_sources(values["SOURCES"]),
+        nas_home_prefix=prefix,
         nas_prune_count=int(count_raw) if count_raw else None,
         nas_prune_age_days=parse_age(age_raw) if age_raw else None,
         log_enabled=enabled == "true",

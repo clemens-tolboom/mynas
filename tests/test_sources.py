@@ -1,0 +1,195 @@
+"""Verify the allowlist and isolation between local and cloud backups."""
+
+import os
+import shlex
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from mynas import backup, cli, config
+from mynas.sources import load_source
+
+ORDER = ("cloud/alice-drive", "device/mac-mini", "cloud/clemens-drive")
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Path:
+    path = tmp_path / "mynas.conf"
+    path.write_text(f"NAS_HOME_PREFIX=homes\nSOURCES={','.join(ORDER)}\n")
+    for name in (*ORDER, "cloud/disabled"):
+        profile = tmp_path / name
+        profile.mkdir(parents=True)
+        owner = "alice" if "alice" in name else "clemens"
+        if name.startswith("device/"):
+            folder = tmp_path / "local files"
+            folder.mkdir()
+            location = f"SOURCE_PATH={folder}"
+        else:
+            location = f"SOURCE_REMOTE={profile.name}:"
+        (profile / "config").write_text(
+            f"OWNER={owner}\nNAS_ACCOUNT={owner}\nNAS_REMOTE=nas-{owner}:\n{location}\n"
+        )
+        (profile / "excludes").write_text("*.tmp\n")
+    return path
+
+
+def test_preview_routes_each_source(settings, capsys, monkeypatch):
+    monkeypatch.setattr(backup, "run", lambda *a, **kw: pytest.fail("unexpected sync"))
+    monkeypatch.setattr(backup, "prune", lambda *a, **kw: pytest.fail("unexpected prune"))
+    assert cli.main(["--config", str(settings), "backup", "--dry-run"]) == 0
+    commands = [shlex.split(line) for line in capsys.readouterr().out.splitlines()]
+    assert len(commands) == 3
+    assert [cmd[2] for cmd in commands] == [
+        "alice-drive:",
+        str(settings.parent / "local files"),
+        "clemens-drive:",
+    ]
+    for cmd, name, owner in zip(commands, ORDER, ("alice", "clemens", "clemens"), strict=True):
+        base = f"nas-{owner}:homes/{owner}/backups/{name}"
+        assert cmd[3] == f"{base}/current"
+        assert cmd[cmd.index("--backup-dir") + 1].startswith(f"{base}/versions/")
+        assert cmd[cmd.index("--exclude-from") + 1] == str(settings.parent / name / "excludes")
+
+
+def test_only_listed_entries_are_eligible(settings, capsys, monkeypatch):
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: pytest.fail("unexpected rclone"))
+    args = ["--config", str(settings)]
+    assert cli.main([*args, "check"]) == 0
+    assert "disabled" not in capsys.readouterr().out
+    for action in ([], ["list"], ["search", "x"]):
+        assert cli.main([*args, "backup", *action, "--source", "cloud/disabled"]) == 2
+        assert "not listed in SOURCES" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("OWNER", ""),
+        ("NAS_ACCOUNT", "../other"),
+        ("NAS_REMOTE", "nas-alice"),
+        ("NAS_REMOTE", "nas-alice:other/path"),
+        ("SOURCE_REMOTE", "nas-alice:"),
+        ("SOURCE_REMOTE", "/local/path"),
+        ("SOURCE_PATH", "/local/path"),
+    ],
+)
+def test_invalid_profile(settings, key, value):
+    path = settings.parent / ORDER[0] / "config"
+    values = config.parse(path.read_text())
+    values[key] = value
+    path.write_text("".join(f"{k}={v}\n" for k, v in values.items()))
+    with pytest.raises(ValueError, match=key):
+        load_source(config.load(settings), ORDER[0])
+
+
+def test_sequential_sync_prune_and_combined_failures(settings, monkeypatch, capsys):
+    events = []
+
+    def sync(command, **kw):
+        events.append(("sync", command[2]))
+        if command[2] == "alice-drive:":
+            raise subprocess.CalledProcessError(5, command, stderr="cloud offline")
+
+    def prune(source, **kw):
+        events.append(("prune", source.name))
+        if source.name == "device/mac-mini":
+            raise subprocess.CalledProcessError(5, ["rclone", "purge"], stderr="prune failed")
+        return []
+
+    monkeypatch.setattr(backup, "run", sync)
+    monkeypatch.setattr(backup, "prune", prune)
+    assert cli.main(["--config", str(settings), "backup"]) == 1
+    assert events == [
+        ("sync", "alice-drive:"),
+        ("sync", str(settings.parent / "local files")),
+        ("prune", "device/mac-mini"),
+        ("sync", "clemens-drive:"),
+        ("prune", "cloud/clemens-drive"),
+    ]
+    out = capsys.readouterr()
+    assert "cloud offline" in out.err and "prune failed" in out.err
+    assert out.err.strip().endswith("failed sources: cloud/alice-drive, device/mac-mini")
+    assert "clemens-drive:" in out.out
+
+
+def test_check_reports_all_invalid_sources_and_backup_continues(settings, capsys):
+    (settings.parent / ORDER[0] / "config").rename(settings.parent / "missing-config")
+    (settings.parent / ORDER[1] / "excludes").rename(settings.parent / "missing-excludes")
+    args = ["--config", str(settings)]
+    assert cli.main([*args, "check"]) == 1
+    out = capsys.readouterr().out
+    assert "invalid cloud/alice-drive" in out and "invalid device/mac-mini" in out
+    assert "ok      cloud/clemens-drive" in out
+    assert cli.main([*args, "backup", "--dry-run"]) == 2
+    assert capsys.readouterr().out.startswith("rclone sync clemens-drive:")
+
+
+def test_list_and_search_scope(settings, monkeypatch, capsys):
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command[-1])
+        if "--dirs-only" in command:
+            return subprocess.CompletedProcess(command, 0, "20261201-100000/\n", "")
+        code = 0 if command[-1].endswith("/current/notes.txt") else 4
+        return subprocess.CompletedProcess(command, code, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    args = ["--config", str(settings), "backup"]
+    assert cli.main([*args, "list"]) == 0
+    assert capsys.readouterr().out.splitlines() == [f"{name} 20261201-100000" for name in ORDER]
+    calls.clear()
+    assert cli.main([*args, "--source", ORDER[0], "list"]) == 0
+    assert calls == ["nas-alice:homes/alice/backups/cloud/alice-drive/versions/"]
+    capsys.readouterr()
+    assert cli.main([*args, "search", "notes.txt"]) == 0
+    assert capsys.readouterr().out.splitlines() == [f"{name} current" for name in ORDER]
+    calls.clear()
+    assert cli.main([*args, "search", "notes.txt", "--source", ORDER[0]]) == 0
+    assert capsys.readouterr().out == "current\n"
+    assert all(call.startswith("nas-alice:homes/alice/") for call in calls)
+    calls.clear()
+    assert cli.main([*args, "search", "../secret"]) == 2
+    assert not calls
+
+
+@pytest.mark.skipif(not shutil.which("rclone"), reason="requires rclone")
+def test_local_rclone_round_trip(settings, monkeypatch, capsys):
+    """Use only local aliases and a private rclone configuration in the test directory."""
+    tmp = settings.parent
+    for key in list(os.environ):
+        if key.startswith("RCLONE_"):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("HOME", str(tmp))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp))
+    remotes = tmp / "rclone.conf"
+    monkeypatch.setenv("RCLONE_CONFIG", str(remotes))
+    roots = ("alice-drive", "clemens-drive", "nas-alice", "nas-clemens")
+    remotes.write_text(
+        "".join(f"[{name}]\ntype = alias\nremote = {tmp / name}\n" for name in roots)
+    )
+    for name in roots:
+        (tmp / name).mkdir()
+    for folder in ("alice-drive", "local files", "clemens-drive"):
+        (tmp / folder / "test.txt").write_text(folder)
+        (tmp / folder / "skip.tmp").write_text("skip")
+
+    args = ["--config", str(settings), "backup"]
+    assert cli.main(args) == 0
+    alice = tmp / "nas-alice/homes/alice/backups/cloud/alice-drive"
+    clemens = tmp / "nas-clemens/homes/clemens/backups"
+    assert (alice / "current/test.txt").read_text() == "alice-drive"
+    assert (clemens / "device/mac-mini/current/test.txt").read_text() == "local files"
+    assert (clemens / "cloud/clemens-drive/current/test.txt").read_text() == "clemens-drive"
+    assert not (alice / "current/skip.tmp").exists()
+    assert not (tmp / "nas-clemens/homes/alice").exists()
+    (tmp / "alice-drive/test.txt").write_text("changed cloud file")
+    assert cli.main([*args, "--source", ORDER[0]]) == 0
+    assert (alice / "current/test.txt").read_text() == "changed cloud file"
+    (previous,) = (alice / "versions").glob("*/test.txt")
+    assert previous.read_text() == "alice-drive"
+    capsys.readouterr()
+    assert cli.main([*args, "search", "test.txt", "--source", ORDER[0]]) == 0
+    assert capsys.readouterr().out.splitlines() == ["current", previous.parent.name]

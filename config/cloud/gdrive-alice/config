@@ -1,0 +1,4 @@
+OWNER=alice
+NAS_ACCOUNT=alice
+NAS_REMOTE=nas-alice:
+SOURCE_REMOTE=gdrive-alice:

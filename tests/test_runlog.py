@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from mynas import backup, cli, config, runlog
+from mynas import backup, cli, runlog
 
 
 def test_log_paths(tmp_path: Path, monkeypatch):
@@ -26,11 +26,18 @@ def test_log_paths(tmp_path: Path, monkeypatch):
 
 @pytest.fixture
 def logged_config(tmp_path: Path, monkeypatch) -> Path:
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "AppData/Local"))
     monkeypatch.delenv("XDG_STATE_HOME", raising=False)
     path = tmp_path / "mynas.conf"
-    path.write_text(config.TEMPLATE_PATH.read_text())
-    backup.default_exclude_file(path).touch()
+    path.write_text(
+        "NAS_HOME_PREFIX=homes\nSOURCES=device/test\nLOG_ENABLED=true\nLOG_VERBOSITY=1\n"
+    )
+    folder = tmp_path / "device/test"
+    folder.mkdir(parents=True)
+    (folder / "config").write_text("OWNER=test\nNAS_ACCOUNT=test\nNAS_REMOTE=nas:\nSOURCE_PATH=~\n")
+    (folder / "excludes").touch()
     return path
 
 
@@ -44,7 +51,9 @@ def test_check_and_dry_run_do_not_create_logs(logged_config: Path, capsys):
     assert f"--exclude /{runlog.log_path().relative_to(Path.home()).as_posix()}" in command
     source = logged_config.parent / "Documents"
     source.mkdir()
-    assert cli.main([*args, "backup", "--dry-run", "--source", str(source), "-vv"]) == 0
+    profile = logged_config.parent / "device/test/config"
+    profile.write_text(profile.read_text().replace("SOURCE_PATH=~", f"SOURCE_PATH={source}"))
+    assert cli.main([*args, "backup", "--dry-run", "-vv"]) == 0
     command = capsys.readouterr().out.rstrip()
     assert command.endswith(" -vv")
     assert "--exclude " not in command

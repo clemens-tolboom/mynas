@@ -1,6 +1,7 @@
 """Command line entry point for mynas."""
 
 import argparse
+import shlex
 import subprocess
 import sys
 from contextlib import nullcontext
@@ -11,6 +12,7 @@ from mynas import backup
 from mynas import config as config_mod
 from mynas.config import Config
 from mynas.runlog import log_path, open_log, record
+from mynas.sources import Source, load_source
 
 VERBOSE_DESTS = ("verbose", "verbose_backup", "verbose_sub")
 
@@ -38,10 +40,9 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", help="check settings against the template and verify excludes")
 
-    run = commands.add_parser("backup", help="sync home to the NAS")
+    run = commands.add_parser("backup", help="back up listed sources to the NAS in order")
     add_verbose(run, "verbose_backup")
     run.add_argument("--dry-run", action="store_true", help="print the rclone command only")
-    run.add_argument("--source", type=Path, default=Path.home(), help="folder to back up")
 
     actions = run.add_subparsers(dest="backup_action")
     listing = actions.add_parser("list", help="list version stamps")
@@ -50,120 +51,123 @@ def build_parser() -> argparse.ArgumentParser:
     add_verbose(find, "verbose_sub")
     find.add_argument("path", type=Path)
 
+    for command in (run, listing, find):
+        command.add_argument(
+            "--source",
+            default=argparse.SUPPRESS,
+            metavar="KIND/NAME",
+            help="select one entry from SOURCES, e.g. device/mac-mini",
+        )
     return parser
 
 
-def cmd_backup(args: argparse.Namespace, cfg: Config, verbose: int, log: TextIO | None) -> int:
-    stamp_str = backup.stamp()
-    command = backup.sync_command(
-        args.source, cfg, stamp_str, verbosity=verbose, config_path=args.config
-    )
+def sync(source: Source, dry_run: bool, verbose: int, log: TextIO | None) -> None:
+    stamp = backup.stamp()
+    command = backup.sync_command(source, stamp, verbosity=verbose)
+    if dry_run:
+        print(shlex.join(command))
+        return
 
-    if args.dry_run:
-        print(" ".join(command))
-        return 0
-
-    record(log, f"sync {args.source} -> {backup.current_path(cfg)} (version {stamp_str})")
+    target = backup.current_path(source)
+    record(log, f"sync {source.origin} -> {target} (version {stamp})")
     if verbose:
-        print("+ " + " ".join(command), file=sys.stderr)
+        print("+ " + shlex.join(command), file=sys.stderr)
 
     backup.run(command, verbosity=verbose, log=log)
-    removed = backup.prune(cfg, verbosity=verbose, log=log)
+    removed = backup.prune(source, verbosity=verbose, log=log)
 
-    print(f"ok: {args.source} -> {backup.current_path(cfg)}")
-    print(f"changed files -> {backup.versions_path(cfg)}/{stamp_str}")
+    print(f"ok: {source.origin} -> {target}")
+    print(f"changed files -> {backup.versions_path(source)}/{stamp}")
     for name in removed:
-        print(f"pruned: {name}")
-    return 0
-
-
-def cmd_list(cfg: Config, verbose: int, log: TextIO | None) -> int:
-    stamps = backup.list_versions(cfg, verbosity=verbose, log=log)
-    if not stamps:
-        print("no versions")
-        return 0
-    print("\n".join(stamps))
-    return 0
-
-
-def cmd_search(cfg: Config, path: Path, verbose: int, log: TextIO | None) -> int:
-    hits = backup.search(cfg, path, verbosity=verbose, log=log)
-    if not hits:
-        record(log, f"not found: {path}")
-        print(f"not found: {path}")
-        return 1
-    print("\n".join(hits))
-    return 0
+        print(f"pruned: {source.name} {name}")
 
 
 def run_backup(args: argparse.Namespace, cfg: Config, log: TextIO | None) -> int:
     verbose = sum(getattr(args, dest, 0) for dest in VERBOSE_DESTS) or cfg.log_verbosity
     action = args.backup_action or "sync"
-    record(log, f"backup {action} started (verbosity={verbose})")
-    try:
-        if action == "list":
-            code = cmd_list(cfg, verbose, log)
-        elif action == "search":
-            code = cmd_search(cfg, args.path, verbose, log)
+    names = (args.source,) if hasattr(args, "source") else cfg.sources
+    failures = []
+    code = 0
+    found = False
+    for name in names:
+        record(log, f"backup {action} started for {name} (verbosity={verbose})")
+        try:
+            source = load_source(cfg, name)
+            label = f"{name} " if len(names) > 1 else ""
+            if action == "list":
+                stamps = backup.list_versions(source, verbosity=verbose, log=log)
+                for stamp in stamps or ["no versions"]:
+                    print(f"{label}{stamp}")
+            elif action == "search":
+                hits = backup.search(source, args.path, verbosity=verbose, log=log)
+                for hit in hits:
+                    found = True
+                    print(f"{label}{hit}")
+                record(log, f"{name} search matches: {len(hits)}")
+            else:
+                sync(source, args.dry_run, verbose, log)
+        except subprocess.CalledProcessError as err:
+            message = f"rclone failed with {err.returncode}"
+            if err.stderr:
+                message += f": {err.stderr.strip()}"
+            code = max(code, 1)
+        except (ValueError, OSError) as err:
+            message = str(err)
+            code = 2
         else:
-            code = cmd_backup(args, cfg, verbose, log)
-    except subprocess.CalledProcessError as err:
-        message = f"rclone failed with {err.returncode}"
-        record(log, f"backup {action} failed: {message}")
-        print(err.stderr or message, file=sys.stderr)
+            record(log, f"backup {action} finished (exit=0) for {name}")
+            continue
+
+        failures.append(name)
+        record(log, f"backup {action} failed for {name}: {message}")
+        print(f"{name}: {message}", file=sys.stderr)
+
+    if failures:
+        print(f"failed sources: {', '.join(failures)}", file=sys.stderr)
+    elif action == "search" and not found:
+        print(f"not found: {args.path}")
         return 1
-    except (ValueError, OSError) as err:
-        record(log, f"backup {action} failed: {err}")
-        print(err, file=sys.stderr)
-        return 2
-    record(log, f"backup {action} finished (exit={code})")
     return code
 
 
-def check_settings(config_path: Path) -> bool:
+def cmd_check(config_path: Path) -> int:
     try:
         values = config_mod.parse(config_path.read_text())
     except FileNotFoundError:
         print(f"missing {config_path}")
-        return False
+        return 1
     except (OSError, ValueError) as err:
         print(f"invalid {config_path}: {err}")
-        return False
+        return 1
 
     ok = True
+    try:
+        missing = config_mod.missing_optional_settings(values)
+        if missing:
+            print(f"warning missing optional settings: {', '.join(missing)}")
+    except (OSError, ValueError) as err:
+        print(f"invalid {config_mod.TEMPLATE_PATH}: {err}")
+        ok = False
+
     try:
         cfg = config_mod.from_values(values, config_path)
     except ValueError as err:
         print(f"invalid {config_path}: {err}")
-        ok = False
-    else:
-        print(f"ok      {config_path}")
-        if cfg.log_enabled:
-            print(f"log     {log_path()} (verbosity={cfg.log_verbosity})")
-
-    try:
-        missing = config_mod.missing_optional_settings(values)
-    except (OSError, ValueError) as err:
-        print(f"invalid {config_mod.TEMPLATE_PATH}: {err}")
-        return False
-    if missing:
-        print(f"warning missing optional settings: {', '.join(missing)}")
-    return ok
-
-
-def cmd_check(config_path: Path) -> int:
-    ok = check_settings(config_path)
-
-    try:
-        excludes = backup.default_exclude_file(config_path)
-    except ValueError as err:
-        print(f"invalid {err}")
         return 1
-    if excludes.is_file():
-        print(f"ok      {excludes}")
-    else:
-        print(f"missing {excludes}")
-        ok = False
+
+    print(f"ok      {config_path}")
+    if cfg.log_enabled:
+        print(f"log     {log_path()} (verbosity={cfg.log_verbosity})")
+    for name in cfg.sources:
+        try:
+            source = load_source(cfg, name)
+            source.check_inputs()
+        except (ValueError, OSError) as err:
+            print(f"invalid {name}: {err}")
+            ok = False
+        else:
+            print(f"ok      {name} ({source.owner}): {source.origin} -> {source.destination}")
+            print(f"ok      {source.excludes}")
     return 0 if ok else 1
 
 
@@ -177,10 +181,13 @@ def main(argv: list[str] | None = None) -> int:
     except FileNotFoundError:
         print(f"config not found: {args.config}", file=sys.stderr)
         return 2
-    except ValueError as err:
+    except (OSError, ValueError) as err:
         print(f"bad config: {err}", file=sys.stderr)
         return 2
 
+    if args.dry_run and args.backup_action:
+        print("--dry-run applies only to backup syncs", file=sys.stderr)
+        return 2
     try:
         enabled = cfg.log_enabled and not args.dry_run
         with open_log() if enabled else nullcontext() as log:

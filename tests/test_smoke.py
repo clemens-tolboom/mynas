@@ -4,4 +4,4 @@ import mynas
 
 
 def test_version():
-    assert mynas.__version__ == "0.1.6"
+    assert mynas.__version__ == "0.1.7"

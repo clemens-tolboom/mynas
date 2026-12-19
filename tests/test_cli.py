@@ -6,9 +6,7 @@ from pathlib import Path
 from mynas import backup, cli, config
 
 REQUIRED_CONF = """
-DEVICE_OWNER=clemens
-DEVICE_MACHINE=mac-mini
-NAS_ACCOUNT=clemens
+SOURCES=device/mac-mini
 NAS_HOME_PREFIX=homes
 """
 
@@ -16,34 +14,28 @@ PRUNE_CONF = REQUIRED_CONF + "NAS_PRUNE_COUNT=1000\nNAS_PRUNE_AGE=3yr\n"
 CONF = PRUNE_CONF + "LOG_ENABLED=false\nLOG_VERBOSITY=0\n"
 
 
-def write_conf(tmp_path: Path) -> Path:
+def write_conf(tmp_path: Path, text: str = CONF) -> Path:
     path = tmp_path / "mynas.conf"
-    path.write_text(CONF)
+    path.write_text(text)
+    folder = tmp_path / "device/mac-mini"
+    folder.mkdir(parents=True)
+    (folder / "config").write_text(
+        f"OWNER=clemens\nNAS_ACCOUNT=clemens\nNAS_REMOTE=nas-clemens:\nSOURCE_PATH={tmp_path}\n"
+    )
+    (folder / "excludes").write_text("*.tmp\n")
     return path
 
 
 def test_dry_run_prints_command(tmp_path: Path, capsys):
-    src = tmp_path / "home"
-    src.mkdir()
-    excludes = tmp_path / "exclude.txt"
-    excludes.write_text("*.tmp\n")
-
-    orig = backup.default_exclude_file
-    backup.default_exclude_file = lambda config_path: excludes
-    try:
-        code = cli.main(
-            ["--config", str(write_conf(tmp_path)), "backup", "--source", str(src), "--dry-run"]
-        )
-    finally:
-        backup.default_exclude_file = orig
+    code = cli.main(["--config", str(write_conf(tmp_path)), "backup", "--dry-run"])
     out = capsys.readouterr().out
 
     assert code == 0
     assert out.startswith("rclone sync ")
-    assert "nas:homes/clemens/backups/device-mac-mini/current" in out
+    assert "nas-clemens:homes/clemens/backups/device/mac-mini/current" in out
     assert "--backup-dir" in out
     assert "/versions/" in out
-    assert str(excludes) in out
+    assert str(tmp_path / "device/mac-mini/excludes") in out
 
 
 def test_missing_config(tmp_path: Path, capsys):
@@ -53,31 +45,23 @@ def test_missing_config(tmp_path: Path, capsys):
 
 
 def test_backup_ok(tmp_path: Path, capsys, monkeypatch):
-    src = tmp_path / "home"
-    src.mkdir()
-    excludes = tmp_path / "exclude.txt"
-    excludes.write_text("*.tmp\n")
     calls = []
-    monkeypatch.setattr(backup, "default_exclude_file", lambda config_path: excludes)
     monkeypatch.setattr(backup, "run", lambda command, **kw: calls.append(command))
     monkeypatch.setattr(backup, "prune", lambda cfg, **kw: ["20260101-000000"])
 
-    code = cli.main(["--config", str(write_conf(tmp_path)), "backup", "--source", str(src)])
+    code = cli.main(
+        ["--config", str(write_conf(tmp_path)), "backup", "--source", "device/mac-mini"]
+    )
     out = capsys.readouterr().out
 
     assert code == 0
     assert len(calls) == 1
     assert calls[0][:2] == ["rclone", "sync"]
     assert "ok:" in out
-    assert "pruned: 20260101-000000" in out
+    assert "pruned: device/mac-mini 20260101-000000" in out
 
 
 def test_backup_failure_reports_stderr(tmp_path: Path, capsys, monkeypatch):
-    src = tmp_path / "home"
-    src.mkdir()
-    excludes = tmp_path / "e"
-    excludes.write_text("")
-    monkeypatch.setattr(backup, "default_exclude_file", lambda config_path: excludes)
     monkeypatch.setattr(
         backup,
         "run",
@@ -86,7 +70,9 @@ def test_backup_failure_reports_stderr(tmp_path: Path, capsys, monkeypatch):
         ),
     )
 
-    code = cli.main(["--config", str(write_conf(tmp_path)), "backup", "--source", str(src)])
+    code = cli.main(
+        ["--config", str(write_conf(tmp_path)), "backup", "--source", "device/mac-mini"]
+    )
 
     assert code == 1
     assert "nas unreachable" in capsys.readouterr().err
@@ -95,7 +81,7 @@ def test_backup_failure_reports_stderr(tmp_path: Path, capsys, monkeypatch):
 def test_bad_source(tmp_path: Path, capsys):
     code = cli.main(["--config", str(write_conf(tmp_path)), "backup", "--source", "/nope"])
     assert code == 2
-    assert "not a directory" in capsys.readouterr().err
+    assert "not listed in SOURCES" in capsys.readouterr().err
 
 
 def test_backup_list(tmp_path: Path, capsys, monkeypatch):
@@ -147,33 +133,14 @@ def test_verbose_both_positions(tmp_path: Path, monkeypatch):
 
 
 def test_verbose_adds_rclone_flags(tmp_path: Path, capsys):
-    src = tmp_path / "home"
-    src.mkdir()
-    excludes = tmp_path / "exclude.txt"
-    excludes.write_text("*.tmp\n")
-    orig = backup.default_exclude_file
-    backup.default_exclude_file = lambda config_path: excludes
-    try:
-        code = cli.main(
-            [
-                "-vv",
-                "--config",
-                str(write_conf(tmp_path)),
-                "backup",
-                "--source",
-                str(src),
-                "--dry-run",
-            ]
-        )
-    finally:
-        backup.default_exclude_file = orig
+    code = cli.main(["-vv", "--config", str(write_conf(tmp_path)), "backup", "--dry-run"])
     assert code == 0
     assert capsys.readouterr().out.rstrip().endswith("-vv")
 
 
 def test_check_ok(tmp_path: Path, capsys):
     conf = write_conf(tmp_path)
-    excludes = backup.default_exclude_file(conf)
+    excludes = tmp_path / "device/mac-mini/excludes"
     excludes.write_text("*.tmp\n")
     code = cli.main(["--config", str(conf), "check"])
     out = capsys.readouterr().out
@@ -184,10 +151,8 @@ def test_check_ok(tmp_path: Path, capsys):
 
 
 def test_check_warns_about_missing_and_blank_settings(tmp_path: Path, capsys, monkeypatch):
-    conf = tmp_path / "mynas.conf"
     text = REQUIRED_CONF + "NAS_PRUNE_AGE=  \n"
-    conf.write_text(text)
-    backup.default_exclude_file(conf).touch()
+    conf = write_conf(tmp_path, text)
     monkeypatch.chdir(tmp_path)
 
     assert cli.main(["--config", str(conf), "check"]) == 0
@@ -200,9 +165,7 @@ def test_check_warns_about_missing_and_blank_settings(tmp_path: Path, capsys, mo
 
 
 def test_check_lists_only_missing_logging_settings(tmp_path: Path, capsys):
-    conf = tmp_path / "mynas.conf"
-    conf.write_text(PRUNE_CONF)
-    backup.default_exclude_file(conf).touch()
+    conf = write_conf(tmp_path, PRUNE_CONF)
 
     assert cli.main(["--config", str(conf), "check"]) == 0
     out = capsys.readouterr().out
@@ -211,7 +174,6 @@ def test_check_lists_only_missing_logging_settings(tmp_path: Path, capsys):
 
 def test_check_uses_template_keys_only(tmp_path: Path, capsys, monkeypatch):
     conf = write_conf(tmp_path)
-    backup.default_exclude_file(conf).touch()
     template = tmp_path / "dist.mynas.conf"
     template.write_text("# IGNORED=yes\nNAS_PRUNE_COUNT=5\nNEW_SETTING=example\n")
     monkeypatch.setattr(config, "TEMPLATE_PATH", template)
@@ -224,7 +186,7 @@ def test_check_uses_template_keys_only(tmp_path: Path, capsys, monkeypatch):
 
 def test_check_missing_template(tmp_path: Path, capsys, monkeypatch):
     conf = write_conf(tmp_path)
-    excludes = backup.default_exclude_file(conf)
+    excludes = tmp_path / "device/mac-mini/excludes"
     excludes.touch()
     template = tmp_path / "missing.conf"
     monkeypatch.setattr(config, "TEMPLATE_PATH", template)
@@ -241,12 +203,11 @@ def test_check_missing(tmp_path: Path, capsys):
     out = capsys.readouterr().out
     assert code == 1
     assert f"missing {conf}" in out
-    assert "missing " in out and "backup-exclude-" in out
 
 
 def test_check_invalid_config(tmp_path: Path, capsys):
     conf = tmp_path / "mynas.conf"
-    conf.write_text("DEVICE_OWNER=clemens\n")
+    conf.write_text("NAS_HOME_PREFIX=homes\n")
     code = cli.main(["--config", str(conf), "check"])
     out = capsys.readouterr().out
     assert code == 1
