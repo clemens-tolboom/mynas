@@ -122,11 +122,36 @@ def test_missing_shared_rules_stop_the_device(settings, capsys):
 def test_only_listed_entries_are_eligible(settings, capsys, monkeypatch):
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: pytest.fail("unexpected rclone"))
     args = ["--config", str(settings)]
+    assert cli.main([*args, "list"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Backups",
+        *(f"  {name}" for name in ORDER),
+        "  cloud/disabled (inactive)",
+    ]
     assert cli.main([*args, "check"]) == 0
     assert "disabled" not in capsys.readouterr().out
     for action in ([], ["list"], ["search", "x"]):
         assert cli.main([*args, "backup", *action, "--source", "cloud/disabled"]) == 2
         assert "not listed in SOURCES" in capsys.readouterr().err
+
+
+def test_list_recognizes_only_complete_inactive_pairs(settings, capsys):
+    for name, files in {
+        "device/old": ("config", "excludes"),
+        "device/empty": (),
+        "device/mixed": ("config.conf", "excludes"),
+        "cloud/missing": ("config.conf",),
+        "cloud/invalid name": ("config.conf", "excludes.txt"),
+        "templates/linux": ("config.conf", "excludes.txt"),
+    }.items():
+        folder = settings.parent / name
+        folder.mkdir(parents=True)
+        for filename in files:
+            (folder / filename).touch()
+
+    assert cli.main(["--config", str(settings), "list"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1 + len(ORDER) :] == ["  device/old (inactive)", "  cloud/disabled (inactive)"]
 
 
 @pytest.mark.parametrize(

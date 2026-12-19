@@ -42,6 +42,10 @@ Empty version folders are removed.
 
 ## Commands
 
+- `mynas list` prints the IDs in `SOURCES` in run order under `Backups`.
+  It appends `(inactive)` to other valid device and cloud IDs with both
+  `config.conf` and `excludes.txt` or the legacy pair `config` and `excludes`.
+  Only this command looks for inactive IDs. It uses local files only.
 - `mynas check` validates all listed configurations and excludes locally.
   Missing or empty optional settings from `config/dist.mynas.conf` produce a
   warning. Template values are examples and are never applied automatically.
@@ -51,7 +55,7 @@ Empty version folders are removed.
   sync commands.
 - `mynas backup list` lists version stamps.
 - `mynas backup search <path>` searches the mirror and each version.
-- `--source <kind>/<name>` selects one listed source for backup, list or search.
+- `--source <kind>/<name>` selects one active ID for backup, version listing or search.
 - `--config <path>` selects the main config before the command.
 
 ## Config
@@ -72,9 +76,10 @@ Each `config.conf` sets `OWNER`, `NAS_ACCOUNT`, `NAS_REMOTE` and either
 
 ## Backup logs
 
-When enabled, backup, list and search append their outcome and rclone diagnostics
-to the user log. Verbose output can include file names. `mynas check` shows the
-log path. Neither `check` nor `backup --dry-run` writes to the log. Sync excludes
+When enabled, `backup`, `backup list` and `backup search` append their outcome
+and rclone diagnostics to the user log. Verbose output can include file names.
+`mynas check` shows the log path. The local commands `list`, `check` and
+`backup --dry-run` leave the log untouched. Sync excludes
 the active log automatically when it is inside the source folder.
 
 - macOS uses `~/Library/Logs/mynas/mynas.log`.
@@ -99,6 +104,6 @@ Later possible: Rust or mobile wrappers, same rules.
 
 ## Out of scope for v0.1
 
-- Scheduling and automatic discovery
+- Scheduling and automatic activation
 - NUCs and phones
 - Restore tooling

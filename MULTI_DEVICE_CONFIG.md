@@ -10,6 +10,11 @@ backup can change without moving a cloud account's history.
 a directory alone never enables a backup. Remove an entry from the list to
 disable it while keeping its settings and history.
 
+Use `mynas list` to find IDs for `--source`. Active IDs appear in run
+order. A device or cloud folder with both configuration files and no
+entry in `SOURCES` appears at the end with `(inactive)`. You can enable
+it by adding its ID to `SOURCES`.
+
 The Mac mini example has three sources. The first two share Clemens's NAS
 account. The third uses Alice's own login and NAS home.
 
@@ -24,7 +29,7 @@ source's history before starting the next source. A failed sync skips pruning.
 If any source fails, mynas continues with the remaining entries, lists the
 failures at the end and exits with a non-zero status.
 
-Runs are manual. There is no scheduling or automatic discovery. Run a given
+Runs are manual. There is no scheduling or automatic activation. Run a given
 cloud backup on only one machine at a time. Separate invocations do not
 coordinate with each other.
 
@@ -107,7 +112,7 @@ SOURCE_REMOTE=gdrive-alice:
 - `NAS_REMOTE` selects the rclone login for the destination.
 - `SOURCE_REMOTE` selects the cloud account to read.
 
-Configure the named remotes and credentials separately in rclone. Use the
+See [rclone in a nutshell](RCLONE.md) to set up and check each login. Use the
 trailing colon on each remote name. Verify that each NAS login belongs to the
 intended family member. mynas cannot infer the login from a folder name.
 
@@ -198,6 +203,7 @@ availability or NAS permissions. The dry run prints the sync commands only.
 ## Commands with the installed configuration
 
 ```sh
+mynas list
 mynas check
 mynas backup --dry-run
 mynas backup --source cloud/gdrive-alice --dry-run

@@ -3,6 +3,8 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from mynas import backup, cli, config
 
 REQUIRED_CONF = """
@@ -24,6 +26,33 @@ def write_conf(tmp_path: Path, text: str = CONF) -> Path:
     )
     (folder / "excludes.txt").write_text("*.tmp\n")
     return path
+
+
+def test_list_keeps_run_order_and_marks_inactive(tmp_path: Path, capsys, monkeypatch):
+    # Neither enabled source has files yet. The Mac mini has both files but is inactive.
+    conf = write_conf(
+        tmp_path, "NAS_HOME_PREFIX=homes\nSOURCES=device/laptop, cloud/work\nLOG_ENABLED=true\n"
+    )
+    monkeypatch.setattr(cli, "open_log", lambda: pytest.fail("unexpected log"))
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: pytest.fail("unexpected process"))
+
+    assert cli.main(["--config", str(conf), "list"]) == 0
+    result = capsys.readouterr()
+    assert result.out.splitlines() == [
+        "Backups",
+        "  device/laptop",
+        "  cloud/work",
+        "  device/mac-mini (inactive)",
+    ]
+    assert result.err == ""
+
+
+def test_list_rejects_bad_config(tmp_path: Path, capsys):
+    conf = write_conf(tmp_path, "NAS_HOME_PREFIX=homes\nSOURCES=device/laptop,device/laptop\n")
+    assert cli.main(["--config", str(conf), "list"]) == 2
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert "duplicate entry in SOURCES" in result.err
 
 
 def test_dry_run_prints_command(tmp_path: Path, capsys):

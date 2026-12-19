@@ -26,6 +26,7 @@ if not TEMPLATE_PATH.is_file():
     TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "config" / "dist.mynas.conf"
 
 REQUIRED = ("NAS_HOME_PREFIX", "SOURCES")
+SOURCE_ID = re.compile(r"(device|cloud)/[a-z0-9][a-z0-9-]*")
 
 AGE_UNITS = {"d": 1, "w": 7, "mo": 30, "yr": 365}
 
@@ -69,7 +70,7 @@ def require(values: dict[str, str], keys: tuple[str, ...], path: Path) -> None:
 def parse_sources(text: str) -> tuple[str, ...]:
     names = tuple(item.strip() for item in text.split(","))
     for name in names:
-        if not re.fullmatch(r"(device|cloud)/[a-z0-9][a-z0-9-]*", name):
+        if not SOURCE_ID.fullmatch(name):
             raise ValueError(f"invalid SOURCES entry {name!r}, expected device/name or cloud/name")
     if len(set(names)) != len(names):
         raise ValueError("duplicate entry in SOURCES")

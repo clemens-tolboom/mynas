@@ -1,10 +1,10 @@
-"""Resolve an explicitly listed source and its NAS destination."""
+"""List local backup configurations and resolve enabled sources."""
 
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from mynas.config import Config, parse, require
+from mynas.config import SOURCE_ID, Config, parse, require
 
 
 @dataclass(frozen=True)
@@ -47,15 +47,35 @@ def _remote(values: dict[str, str], key: str) -> str:
     return remote
 
 
+def _source_files(folder: Path) -> tuple[Path, Path]:
+    path, excludes = folder / "config.conf", folder / "excludes.txt"
+    # Read older installations as a pair without mixing the two naming schemes.
+    if not path.exists() and not excludes.exists() and (folder / "config").is_file():
+        return folder / "config", folder / "excludes"
+    return path, excludes
+
+
+def inactive_sources(config: Config) -> list[str]:
+    """Find unlisted file pairs for display only, without reading their contents."""
+    inactive = []
+    for kind in ("device", "cloud"):
+        root = config.directory / kind
+        if not root.is_dir():
+            continue
+        for folder in sorted(root.iterdir()):
+            name = f"{kind}/{folder.name}"
+            if name in config.sources or not SOURCE_ID.fullmatch(name):
+                continue
+            if all(path.is_file() for path in _source_files(folder)):
+                inactive.append(name)
+    return inactive
+
+
 def load_source(config: Config, name: str) -> Source:
     if name not in config.sources:
         raise ValueError(f"{name!r} is not listed in SOURCES")
 
-    folder = config.directory / name
-    path, excludes = folder / "config.conf", folder / "excludes.txt"
-    # Read older installations as a pair without mixing the two naming schemes.
-    if not path.exists() and not excludes.exists() and (folder / "config").is_file():
-        path, excludes = folder / "config", folder / "excludes"
+    path, excludes = _source_files(config.directory / name)
     values = parse(path.read_text())
     local = name.startswith("device/")
     keys = ("OWNER", "NAS_ACCOUNT", "NAS_REMOTE", "SOURCE_PATH" if local else "SOURCE_REMOTE")

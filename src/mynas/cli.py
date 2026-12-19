@@ -12,7 +12,7 @@ from mynas import backup
 from mynas import config as config_mod
 from mynas.config import Config
 from mynas.runlog import log_path, open_log, record
-from mynas.sources import Source, load_source
+from mynas.sources import Source, inactive_sources, load_source
 
 VERBOSE_DESTS = ("verbose", "verbose_backup", "verbose_sub")
 
@@ -38,6 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_verbose(parser, "verbose")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("list", help="show backup IDs for --source and mark inactive backups")
     commands.add_parser("check", help="check settings against the template and verify excludes")
 
     run = commands.add_parser("backup", help="back up listed sources to the NAS in order")
@@ -130,6 +131,21 @@ def run_backup(args: argparse.Namespace, cfg: Config, log: TextIO | None) -> int
     return code
 
 
+def cmd_list(cfg: Config) -> int:
+    try:
+        inactive = inactive_sources(cfg)
+    except OSError as err:
+        print(f"cannot list sources: {err}", file=sys.stderr)
+        return 2
+
+    print("Backups")
+    for name in cfg.sources:
+        print(f"  {name}")
+    for name in inactive:
+        print(f"  {name} (inactive)")
+    return 0
+
+
 def cmd_check(config_path: Path) -> int:
     try:
         values = config_mod.parse(config_path.read_text())
@@ -185,6 +201,9 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as err:
         print(f"bad config: {err}", file=sys.stderr)
         return 2
+
+    if args.command == "list":
+        return cmd_list(cfg)
 
     if args.dry_run and args.backup_action:
         print("--dry-run applies only to backup syncs", file=sys.stderr)
