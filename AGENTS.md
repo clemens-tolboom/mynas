@@ -5,3 +5,4 @@ mylan is a wrapper around rclone to backup, sync, store data
 - skip files like OS, massive files like AI models
 
 - there is a issue tracker skill so we can gather issues
+- Follow [skills/pixi.md](skills/pixi.md) for tests, formatting, CLI checks and commits.
