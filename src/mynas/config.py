@@ -20,6 +20,11 @@ def config_dir() -> Path:
 
 DEFAULT_PATH = config_dir() / "mynas.conf"
 
+# Wheels bundle the template next to this module. Editable installs use the checkout.
+TEMPLATE_PATH = Path(__file__).with_name("dist.mynas.conf")
+if not TEMPLATE_PATH.is_file():
+    TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "config" / "dist.mynas.conf"
+
 REQUIRED = ("DEVICE_OWNER", "DEVICE_MACHINE", "NAS_ACCOUNT", "NAS_HOME_PREFIX")
 
 AGE_UNITS = {"d": 1, "w": 7, "mo": 30, "yr": 365}
@@ -33,6 +38,8 @@ class Config:
     nas_home_prefix: str
     nas_prune_count: int | None = None
     nas_prune_age_days: int | None = None
+    log_enabled: bool = False
+    log_verbosity: int = 0
 
     def backup_path(self) -> str:
         """Remote path on the NAS for this machine."""
@@ -67,13 +74,29 @@ def parse_age(text: str) -> int:
 
 def load(path: Path = DEFAULT_PATH) -> Config:
     """Load and validate the config file."""
-    values = parse(path.read_text())
+    return from_values(parse(path.read_text()), path)
+
+
+def missing_optional_settings(values: dict[str, str]) -> list[str]:
+    """List unset optional keys in template order, ignoring the example values."""
+    template = parse(TEMPLATE_PATH.read_text())
+    return [key for key in template if key not in REQUIRED and not values.get(key)]
+
+
+def from_values(values: dict[str, str], path: Path) -> Config:
+    """Validate parsed settings and build the runtime config."""
     missing = [key for key in REQUIRED if not values.get(key)]
     if missing:
         raise ValueError(f"missing keys in {path}: {', '.join(missing)}")
 
     count_raw = values.get("NAS_PRUNE_COUNT")
     age_raw = values.get("NAS_PRUNE_AGE")
+    enabled = (values.get("LOG_ENABLED") or "false").lower()
+    if enabled not in ("true", "false"):
+        raise ValueError("LOG_ENABLED must be true or false")
+    verbosity = values.get("LOG_VERBOSITY") or "0"
+    if verbosity not in ("0", "1", "2"):
+        raise ValueError("LOG_VERBOSITY must be 0, 1 or 2")
     return Config(
         device_owner=values["DEVICE_OWNER"],
         device_machine=values["DEVICE_MACHINE"],
@@ -81,4 +104,6 @@ def load(path: Path = DEFAULT_PATH) -> Config:
         nas_home_prefix=values["NAS_HOME_PREFIX"],
         nas_prune_count=int(count_raw) if count_raw else None,
         nas_prune_age_days=parse_age(age_raw) if age_raw else None,
+        log_enabled=enabled == "true",
+        log_verbosity=int(verbosity),
     )

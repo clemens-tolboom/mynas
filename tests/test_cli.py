@@ -3,16 +3,17 @@
 import subprocess
 from pathlib import Path
 
-from mynas import backup, cli
+from mynas import backup, cli, config
 
-CONF = """
+REQUIRED_CONF = """
 DEVICE_OWNER=clemens
 DEVICE_MACHINE=mac-mini
 NAS_ACCOUNT=clemens
 NAS_HOME_PREFIX=homes
-NAS_PRUNE_COUNT=1000
-NAS_PRUNE_AGE=3yr
 """
+
+PRUNE_CONF = REQUIRED_CONF + "NAS_PRUNE_COUNT=1000\nNAS_PRUNE_AGE=3yr\n"
+CONF = PRUNE_CONF + "LOG_ENABLED=false\nLOG_VERBOSITY=0\n"
 
 
 def write_conf(tmp_path: Path) -> Path:
@@ -179,6 +180,59 @@ def test_check_ok(tmp_path: Path, capsys):
     assert code == 0
     assert f"ok      {conf}" in out
     assert f"ok      {excludes}" in out
+    assert "warning" not in out
+
+
+def test_check_warns_about_missing_and_blank_settings(tmp_path: Path, capsys, monkeypatch):
+    conf = tmp_path / "mynas.conf"
+    text = REQUIRED_CONF + "NAS_PRUNE_AGE=  \n"
+    conf.write_text(text)
+    backup.default_exclude_file(conf).touch()
+    monkeypatch.chdir(tmp_path)
+
+    assert cli.main(["--config", str(conf), "check"]) == 0
+    out = capsys.readouterr().out
+    assert (
+        "warning missing optional settings: NAS_PRUNE_COUNT, NAS_PRUNE_AGE, "
+        "LOG_ENABLED, LOG_VERBOSITY" in out.splitlines()
+    )
+    assert conf.read_text() == text
+
+
+def test_check_lists_only_missing_logging_settings(tmp_path: Path, capsys):
+    conf = tmp_path / "mynas.conf"
+    conf.write_text(PRUNE_CONF)
+    backup.default_exclude_file(conf).touch()
+
+    assert cli.main(["--config", str(conf), "check"]) == 0
+    out = capsys.readouterr().out
+    assert "warning missing optional settings: LOG_ENABLED, LOG_VERBOSITY" in out.splitlines()
+
+
+def test_check_uses_template_keys_only(tmp_path: Path, capsys, monkeypatch):
+    conf = write_conf(tmp_path)
+    backup.default_exclude_file(conf).touch()
+    template = tmp_path / "dist.mynas.conf"
+    template.write_text("# IGNORED=yes\nNAS_PRUNE_COUNT=5\nNEW_SETTING=example\n")
+    monkeypatch.setattr(config, "TEMPLATE_PATH", template)
+
+    assert cli.main(["--config", str(conf), "check"]) == 0
+    out = capsys.readouterr().out
+    assert "warning missing optional settings: NEW_SETTING" in out.splitlines()
+    assert "example" not in out
+
+
+def test_check_missing_template(tmp_path: Path, capsys, monkeypatch):
+    conf = write_conf(tmp_path)
+    excludes = backup.default_exclude_file(conf)
+    excludes.touch()
+    template = tmp_path / "missing.conf"
+    monkeypatch.setattr(config, "TEMPLATE_PATH", template)
+
+    assert cli.main(["--config", str(conf), "check"]) == 1
+    out = capsys.readouterr().out
+    assert str(template) in out
+    assert f"ok      {excludes}" in out
 
 
 def test_check_missing(tmp_path: Path, capsys):
@@ -197,3 +251,4 @@ def test_check_invalid_config(tmp_path: Path, capsys):
     out = capsys.readouterr().out
     assert code == 1
     assert f"invalid {conf}: missing keys" in out
+    assert "warning missing optional settings: NAS_PRUNE_COUNT, NAS_PRUNE_AGE" in out

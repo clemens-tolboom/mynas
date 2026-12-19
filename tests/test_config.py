@@ -22,6 +22,22 @@ def test_load_sample(tmp_path: Path):
     cfg = config.load(path)
     assert cfg.device_machine == "mac-mini"
     assert cfg.backup_path() == "homes/clemens/backups/device-mac-mini"
+    assert cfg.log_enabled is False
+    assert cfg.log_verbosity == 0
+
+
+def test_logging_template():
+    cfg = config.load(config.TEMPLATE_PATH)
+    assert cfg.log_enabled is True
+    assert cfg.log_verbosity == 1
+
+
+@pytest.mark.parametrize("setting", ["LOG_ENABLED=maybe", "LOG_VERBOSITY=-1", "LOG_VERBOSITY=3"])
+def test_invalid_logging_setting(tmp_path: Path, setting: str):
+    path = tmp_path / "mynas.conf"
+    path.write_text(SAMPLE + setting)
+    with pytest.raises(ValueError, match=setting.split("=")[0]):
+        config.load(path)
 
 
 def test_missing_key():

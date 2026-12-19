@@ -1,0 +1,136 @@
+"""Use temporary logs and local subprocesses only."""
+
+import subprocess
+import sys
+from io import StringIO
+from pathlib import Path
+
+import pytest
+
+from mynas import backup, cli, config, runlog
+
+
+def test_log_paths(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert runlog.log_path() == tmp_path / "Library/Logs/mynas/mynas.log"
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+    assert runlog.log_path() == tmp_path / ".local/state/mynas/mynas.log"
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    assert runlog.log_path() == tmp_path / "state/mynas/mynas.log"
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    assert runlog.log_path() == tmp_path / "local/mynas/Logs/mynas.log"
+
+
+@pytest.fixture
+def logged_config(tmp_path: Path, monkeypatch) -> Path:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+    path = tmp_path / "mynas.conf"
+    path.write_text(config.TEMPLATE_PATH.read_text())
+    backup.default_exclude_file(path).touch()
+    return path
+
+
+def test_check_and_dry_run_do_not_create_logs(logged_config: Path, capsys):
+    args = ["--config", str(logged_config)]
+    assert cli.main([*args, "check"]) == 0
+    assert str(runlog.log_path()) in capsys.readouterr().out
+    assert cli.main([*args, "backup", "--dry-run"]) == 0
+    command = capsys.readouterr().out.rstrip()
+    assert command.endswith(" -v")
+    assert f"--exclude /{runlog.log_path().relative_to(Path.home()).as_posix()}" in command
+    source = logged_config.parent / "Documents"
+    source.mkdir()
+    assert cli.main([*args, "backup", "--dry-run", "--source", str(source), "-vv"]) == 0
+    command = capsys.readouterr().out.rstrip()
+    assert command.endswith(" -vv")
+    assert "--exclude " not in command
+    assert not runlog.log_path().parent.exists()
+
+
+def test_logged_sync_and_list(logged_config: Path, monkeypatch, capsys):
+    # Replace rclone with a small child process so the real stderr pipe is exercised.
+    popen = subprocess.Popen
+
+    def fake_rclone(command, **kwargs):
+        assert command[0] == "rclone" and command[-1] == "-v"
+        script = "import sys; print('rclone diagnostic', file=sys.stderr)"
+        if command[1] == "lsf":
+            script += "; print('20261216-090000/')"
+        return popen([sys.executable, "-c", script], **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", fake_rclone)
+    args = ["--config", str(logged_config), "backup"]
+    assert cli.main(args) == 0
+    out = capsys.readouterr()
+    assert "ok:" in out.out
+    assert "rclone diagnostic" in out.err
+    first = runlog.log_path().read_text()
+    assert "backup sync started" in first
+    assert "rclone diagnostic" in first
+    assert "backup sync finished (exit=0)" in first
+
+    assert cli.main([*args, "list"]) == 0
+    assert capsys.readouterr().out == "20261216-090000\n"
+    log = runlog.log_path().read_text()
+    assert log.startswith(first)
+    assert "backup list finished (exit=0)" in log
+
+
+def test_logged_failure_still_reaches_terminal(logged_config: Path, monkeypatch, capsys):
+    text = logged_config.read_text().replace("LOG_VERBOSITY=1", "LOG_VERBOSITY=0")
+    logged_config.write_text(text)
+
+    def failed(command, **kwargs):
+        return subprocess.CompletedProcess(command, 5, "", "NAS unavailable\n")
+
+    monkeypatch.setattr(subprocess, "run", failed)
+    assert cli.main(["--config", str(logged_config), "backup"]) == 1
+    assert "NAS unavailable" in capsys.readouterr().err
+    log = runlog.log_path().read_text()
+    assert "NAS unavailable" in log
+    assert "backup sync failed" in log
+    assert "rclone failed with 5" in log
+
+
+def test_verbose_failure_streams_and_preserves_exit_code(capsys):
+    log = StringIO()
+    script = "import sys; print('connection failed', file=sys.stderr); sys.exit(5)"
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        backup.run([sys.executable, "-c", script], verbosity=2, log=log)
+    assert error.value.returncode == 5
+    assert log.getvalue() == capsys.readouterr().err == "connection failed\n"
+
+
+def test_logged_list_does_not_hide_unrelated_errors(logged_config: Path, monkeypatch, capsys):
+    def failed(command, **kwargs):
+        return subprocess.CompletedProcess(command, 1, "", "config not found\n")
+
+    monkeypatch.setattr(subprocess, "run", failed)
+    assert cli.main(["--config", str(logged_config), "backup", "list"]) == 1
+    assert "config not found" in capsys.readouterr().err
+    assert "backup list failed" in runlog.log_path().read_text()
+
+
+def test_disabled_logging_keeps_configured_verbosity(logged_config: Path, monkeypatch):
+    text = logged_config.read_text().replace("LOG_ENABLED=true", "LOG_ENABLED=false")
+    logged_config.write_text(text)
+
+    def fake_list(command, **kwargs):
+        assert command[-1] == "-v"
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_list)
+    assert cli.main(["--config", str(logged_config), "backup", "list"]) == 0
+    assert not runlog.log_path().exists()
+
+
+def test_unwritable_log_stops_before_sync(logged_config: Path, monkeypatch, capsys):
+    path = runlog.log_path()
+    path.mkdir(parents=True)
+    monkeypatch.setattr(backup, "run", lambda *a, **kw: pytest.fail("unexpected sync"))
+    assert cli.main(["--config", str(logged_config), "backup"]) == 2
+    assert "cannot write backup log" in capsys.readouterr().err

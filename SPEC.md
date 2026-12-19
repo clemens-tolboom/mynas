@@ -43,7 +43,9 @@ Empty version folders are removed.
 
 ## Commands
 
-- `mynas check` — check the config and exclude files exist
+- `mynas check` — validate the config and check that the exclude file exists.
+  Missing or empty optional settings from `config/dist.mynas.conf` produce a
+  warning. Template values are examples and are never applied automatically.
 - `mynas backup [--dry-run]` — sync home to `current/`, changed files to `versions/<stamp>/`
 - `mynas backup list` — list version stamps
 - `mynas backup search <path>` — path is relative to home, or absolute; show `current`
@@ -54,14 +56,29 @@ Empty version folders are removed.
 
 Per device: `~/.config/mynas/mynas.conf`
 
-Keys, all lowercase:
+Keys are uppercase:
 
 - `DEVICE_OWNER` — the person
 - `DEVICE_MACHINE` — this machine
 - `NAS_ACCOUNT` — the account used on the NAS
 - `NAS_HOME_PREFIX` — the folder holding the accounts' homes
-- `NAS_PRUNE_COUNT` — keep at most this many version folders
-- `NAS_PRUNE_AGE` — drop version folders older than this, e.g. `3yr`
+- `NAS_PRUNE_COUNT` (optional) — keep at most this many version folders
+- `NAS_PRUNE_AGE` (optional) — drop version folders older than this, e.g. `3yr`
+- `LOG_ENABLED` (optional) — `true` or `false`. File logging defaults to off.
+- `LOG_VERBOSITY` (optional) — `0` (normal, the default), `1` (`-v`) or `2` (`-vv`).
+  An explicit command-line verbosity overrides this setting even when file
+  logging is off.
+
+## Backup logs
+
+When enabled, backup, list and search append their outcome and rclone diagnostics
+to the user log. Verbose output can include file names. `mynas check` shows the
+log path. Neither `check` nor `backup --dry-run` writes to the log. Sync excludes
+the active log automatically when it is inside the source folder.
+
+- macOS uses `~/Library/Logs/mynas/mynas.log`.
+- Linux uses `$XDG_STATE_HOME/mynas/mynas.log`, normally `~/.local/state/mynas/mynas.log`.
+- Windows uses `%LOCALAPPDATA%\mynas\Logs\mynas.log`.
 
 ## Reach
 
