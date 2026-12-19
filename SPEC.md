@@ -22,7 +22,7 @@ examples and migration from the earlier single-device layout.
 
 ## Excludes
 
-Each source's `excludes` file is passed to rclone as `--exclude-from`.
+Each source's `excludes.txt` file is passed to rclone as `--exclude-from`.
 Patterns are relative to that source's root.
 
 ## Prune
@@ -60,8 +60,8 @@ The default file is `~/.config/mynas/mynas.conf`. Keys are uppercase.
 - `LOG_VERBOSITY` (optional) accepts `0` (normal, the default), `1` (`-v`) or
   `2` (`-vv`). Explicit command-line verbosity overrides this setting.
 
-The directory for each listed source contains `config` and `excludes`.
-Each `config` sets `OWNER`, `NAS_ACCOUNT`, `NAS_REMOTE` and either
+The directory for each listed source contains `config.conf` and `excludes.txt`.
+Each `config.conf` sets `OWNER`, `NAS_ACCOUNT`, `NAS_REMOTE` and either
 `SOURCE_PATH` for a device or `SOURCE_REMOTE` for a cloud account.
 
 ## Backup logs

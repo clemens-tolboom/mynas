@@ -12,7 +12,15 @@ from mynas.config import Config
 from mynas.sources import Source
 
 SETTINGS = Config(directory=Path("."), sources=("device/mac-mini",), nas_home_prefix="homes")
-SOURCE = Source(SETTINGS, "device/mac-mini", "clemens", "clemens", "nas-clemens:", Path.home())
+SOURCE = Source(
+    SETTINGS,
+    "device/mac-mini",
+    "clemens",
+    "clemens",
+    "nas-clemens:",
+    Path.home(),
+    Path("device/mac-mini/excludes.txt"),
+)
 ROOT = "nas-clemens:homes/clemens/backups/device/mac-mini"
 
 
@@ -20,7 +28,12 @@ ROOT = "nas-clemens:homes/clemens/backups/device/mac-mini"
 def local(tmp_path: Path) -> Source:
     src = tmp_path / "home"
     src.mkdir()
-    source = replace(SOURCE, config=replace(SETTINGS, directory=tmp_path), origin=src)
+    source = replace(
+        SOURCE,
+        config=replace(SETTINGS, directory=tmp_path),
+        origin=src,
+        excludes=tmp_path / SOURCE.excludes,
+    )
     source.excludes.parent.mkdir(parents=True)
     source.excludes.write_text("*.tmp\n")
     return source
@@ -195,7 +208,7 @@ def test_list_versions_missing_dir_exit3(monkeypatch):
 
 
 def test_source_excludes(local):
-    assert local.excludes == local.config.directory / "device/mac-mini/excludes"
+    assert local.excludes == local.config.directory / "device/mac-mini/excludes.txt"
 
 
 def test_failed_empty_folder_check_cannot_trigger_purge(monkeypatch):

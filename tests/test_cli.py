@@ -19,10 +19,10 @@ def write_conf(tmp_path: Path, text: str = CONF) -> Path:
     path.write_text(text)
     folder = tmp_path / "device/mac-mini"
     folder.mkdir(parents=True)
-    (folder / "config").write_text(
+    (folder / "config.conf").write_text(
         f"OWNER=clemens\nNAS_ACCOUNT=clemens\nNAS_REMOTE=nas-clemens:\nSOURCE_PATH={tmp_path}\n"
     )
-    (folder / "excludes").write_text("*.tmp\n")
+    (folder / "excludes.txt").write_text("*.tmp\n")
     return path
 
 
@@ -35,7 +35,7 @@ def test_dry_run_prints_command(tmp_path: Path, capsys):
     assert "nas-clemens:homes/clemens/backups/device/mac-mini/current" in out
     assert "--backup-dir" in out
     assert "/versions/" in out
-    assert str(tmp_path / "device/mac-mini/excludes") in out
+    assert str(tmp_path / "device/mac-mini/excludes.txt") in out
 
 
 def test_missing_config(tmp_path: Path, capsys):
@@ -140,7 +140,7 @@ def test_verbose_adds_rclone_flags(tmp_path: Path, capsys):
 
 def test_check_ok(tmp_path: Path, capsys):
     conf = write_conf(tmp_path)
-    excludes = tmp_path / "device/mac-mini/excludes"
+    excludes = tmp_path / "device/mac-mini/excludes.txt"
     excludes.write_text("*.tmp\n")
     code = cli.main(["--config", str(conf), "check"])
     out = capsys.readouterr().out
@@ -186,7 +186,7 @@ def test_check_uses_template_keys_only(tmp_path: Path, capsys, monkeypatch):
 
 def test_check_missing_template(tmp_path: Path, capsys, monkeypatch):
     conf = write_conf(tmp_path)
-    excludes = tmp_path / "device/mac-mini/excludes"
+    excludes = tmp_path / "device/mac-mini/excludes.txt"
     excludes.touch()
     template = tmp_path / "missing.conf"
     monkeypatch.setattr(config, "TEMPLATE_PATH", template)

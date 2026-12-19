@@ -15,15 +15,12 @@ class Source:
     nas_account: str
     nas_remote: str
     origin: Path | str  # Local directory or named rclone remote.
+    excludes: Path
 
     @property
     def destination(self) -> str:
         prefix = self.config.nas_home_prefix.rstrip("/")
         return f"{self.nas_remote}{prefix}/{self.nas_account}/backups/{self.name}"
-
-    @property
-    def excludes(self) -> Path:
-        return self.config.directory / self.name / "excludes"
 
     def check_inputs(self) -> None:
         """Check sync inputs locally without contacting either remote."""
@@ -46,7 +43,11 @@ def load_source(config: Config, name: str) -> Source:
     if name not in config.sources:
         raise ValueError(f"{name!r} is not listed in SOURCES")
 
-    path = config.directory / name / "config"
+    folder = config.directory / name
+    path, excludes = folder / "config.conf", folder / "excludes.txt"
+    # Read older installations as a pair without mixing the two naming schemes.
+    if not path.exists() and not excludes.exists() and (folder / "config").is_file():
+        path, excludes = folder / "config", folder / "excludes"
     values = parse(path.read_text())
     local = name.startswith("device/")
     keys = ("OWNER", "NAS_ACCOUNT", "NAS_REMOTE", "SOURCE_PATH" if local else "SOURCE_REMOTE")
@@ -71,4 +72,4 @@ def load_source(config: Config, name: str) -> Source:
         if origin == nas_remote:
             raise ValueError("SOURCE_REMOTE and NAS_REMOTE must be different")
 
-    return Source(config, name, values["OWNER"], account, nas_remote, origin)
+    return Source(config, name, values["OWNER"], account, nas_remote, origin, excludes)

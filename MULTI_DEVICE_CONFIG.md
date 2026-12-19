@@ -38,16 +38,19 @@ containing the selected `mynas.conf` is the base for all source lookups.
 ├── mynas.conf
 ├── device/
 │   └── mac-mini/
-│       ├── config
-│       └── excludes
+│       ├── config.conf
+│       └── excludes.txt
 └── cloud/
     ├── gdrive-clemens/
-    │   ├── config
-    │   └── excludes
+    │   ├── config.conf
+    │   └── excludes.txt
     └── gdrive-alice/
-        ├── config
-        └── excludes
+        ├── config.conf
+        └── excludes.txt
 ```
+
+Older installations can keep the pair `config` and `excludes`. When adopting
+the new names, rename both files together.
 
 ### Shared settings in `mynas.conf`
 
@@ -69,7 +72,7 @@ Each entry must be unique and have the form `device/name` or `cloud/name`.
 Use lowercase letters, digits and hyphens for the name. The name becomes
 part of the NAS path, so renaming it selects a different history.
 
-### Local files in `device/mac-mini/config`
+### Local files in `device/mac-mini/config.conf`
 
 ```ini
 OWNER=clemens
@@ -82,7 +85,7 @@ SOURCE_PATH=~
 For example, `~/Documents/notes.txt` lands in
 `device/mac-mini/current/Documents/notes.txt`.
 
-### A family member's account in `cloud/gdrive-alice/config`
+### A family member's account in `cloud/gdrive-alice/config.conf`
 
 ```ini
 OWNER=alice
@@ -102,7 +105,7 @@ intended family member. mynas cannot infer the login from a folder name.
 
 ### Excludes
 
-Every source needs a readable `excludes` file beside its `config`. Put one
+Every source needs a readable `excludes.txt` file beside its `config.conf`. Put one
 rclone exclude pattern per line, relative to that source's root. An empty file
 means no user-defined exclusions. Review the patterns separately for each
 source. A Mac home directory and a cloud drive need different rules.
@@ -151,9 +154,9 @@ availability or NAS permissions. The dry run prints the sync commands only.
 1. Use [dist.mynas.conf](config/dist.mynas.conf) as the model for
    `mynas.conf`. Keep your prefix, retention and logging settings.
 2. Create a directory for each desired source as shown in [config](config/).
-   Move the owner and NAS account settings into its `config` and choose the
+   Move the owner and NAS account settings into its `config.conf` and choose the
    corresponding rclone remote. The directory name replaces `DEVICE_MACHINE`.
-3. Put your existing Mac exclude rules in `device/mac-mini/excludes`. Review
+3. Put your existing Mac exclude rules in `device/mac-mini/excludes.txt`. Review
    the cloud exclusions separately.
 4. List only the sources this machine should run. An old config without
    `SOURCES` fails validation. There is no automatic conversion.

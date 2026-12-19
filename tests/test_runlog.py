@@ -36,8 +36,10 @@ def logged_config(tmp_path: Path, monkeypatch) -> Path:
     )
     folder = tmp_path / "device/test"
     folder.mkdir(parents=True)
-    (folder / "config").write_text("OWNER=test\nNAS_ACCOUNT=test\nNAS_REMOTE=nas:\nSOURCE_PATH=~\n")
-    (folder / "excludes").touch()
+    (folder / "config.conf").write_text(
+        "OWNER=test\nNAS_ACCOUNT=test\nNAS_REMOTE=nas:\nSOURCE_PATH=~\n"
+    )
+    (folder / "excludes.txt").touch()
     return path
 
 
@@ -51,7 +53,7 @@ def test_check_and_dry_run_do_not_create_logs(logged_config: Path, capsys):
     assert f"--exclude /{runlog.log_path().relative_to(Path.home()).as_posix()}" in command
     source = logged_config.parent / "Documents"
     source.mkdir()
-    profile = logged_config.parent / "device/test/config"
+    profile = logged_config.parent / "device/test/config.conf"
     profile.write_text(profile.read_text().replace("SOURCE_PATH=~", f"SOURCE_PATH={source}"))
     assert cli.main([*args, "backup", "--dry-run", "-vv"]) == 0
     command = capsys.readouterr().out.rstrip()

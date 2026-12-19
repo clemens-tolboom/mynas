@@ -28,10 +28,10 @@ def settings(tmp_path: Path) -> Path:
             location = f"SOURCE_PATH={folder}"
         else:
             location = f"SOURCE_REMOTE={profile.name}:"
-        (profile / "config").write_text(
+        (profile / "config.conf").write_text(
             f"OWNER={owner}\nNAS_ACCOUNT={owner}\nNAS_REMOTE=nas-{owner}:\n{location}\n"
         )
-        (profile / "excludes").write_text("*.tmp\n")
+        (profile / "excludes.txt").write_text("*.tmp\n")
     return path
 
 
@@ -50,7 +50,25 @@ def test_preview_routes_each_source(settings, capsys, monkeypatch):
         base = f"nas-{owner}:homes/{owner}/backups/{name}"
         assert cmd[3] == f"{base}/current"
         assert cmd[cmd.index("--backup-dir") + 1].startswith(f"{base}/versions/")
-        assert cmd[cmd.index("--exclude-from") + 1] == str(settings.parent / name / "excludes")
+        assert cmd[cmd.index("--exclude-from") + 1] == str(settings.parent / name / "excludes.txt")
+
+
+def test_legacy_pair_is_read_without_renaming(settings):
+    folder = settings.parent / ORDER[0]
+    (folder / "config.conf").rename(folder / "config")
+    (folder / "excludes.txt").rename(folder / "excludes")
+    source = load_source(config.load(settings), ORDER[0])
+    source.check_inputs()
+    assert source.excludes == folder / "excludes"
+    assert set(folder.iterdir()) == {folder / "config", folder / "excludes"}
+
+
+def test_new_config_never_uses_old_excludes(settings):
+    folder = settings.parent / ORDER[0]
+    (folder / "excludes.txt").rename(folder / "excludes")
+    source = load_source(config.load(settings), ORDER[0])
+    with pytest.raises(FileNotFoundError, match="excludes.txt"):
+        source.check_inputs()
 
 
 def test_only_listed_entries_are_eligible(settings, capsys, monkeypatch):
@@ -76,7 +94,7 @@ def test_only_listed_entries_are_eligible(settings, capsys, monkeypatch):
     ],
 )
 def test_invalid_profile(settings, key, value):
-    path = settings.parent / ORDER[0] / "config"
+    path = settings.parent / ORDER[0] / "config.conf"
     values = config.parse(path.read_text())
     values[key] = value
     path.write_text("".join(f"{k}={v}\n" for k, v in values.items()))
@@ -115,8 +133,8 @@ def test_sequential_sync_prune_and_combined_failures(settings, monkeypatch, caps
 
 
 def test_check_reports_all_invalid_sources_and_backup_continues(settings, capsys):
-    (settings.parent / ORDER[0] / "config").rename(settings.parent / "missing-config")
-    (settings.parent / ORDER[1] / "excludes").rename(settings.parent / "missing-excludes")
+    (settings.parent / ORDER[0] / "config.conf").rename(settings.parent / "missing-config")
+    (settings.parent / ORDER[1] / "excludes.txt").rename(settings.parent / "missing-excludes")
     args = ["--config", str(settings)]
     assert cli.main([*args, "check"]) == 1
     out = capsys.readouterr().out

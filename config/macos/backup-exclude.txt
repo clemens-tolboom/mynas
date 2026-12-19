@@ -1,1 +1,1 @@
-../device/mac-mini/excludes
+../device/mac-mini/excludes.txt
