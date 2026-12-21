@@ -211,3 +211,116 @@ example for a whole home folder. It skips Pictures, Movies, Music and the
 two Nextcloud folders.
 
 See the [configuration reference](SPEC.md) for all settings and log locations.
+
+## Security
+
+mynas copies files over the connection you give rclone. For a NAS WebDAV
+remote over HTTPS, rclone verifies the server's TLS certificate.
+
+**If you see `x509: certificate is using a broken key size`** (or `key too weak`),
+the NAS is serving an old certificate. Synology's factory self-signed cert is a
+common case: it uses a 1024-bit RSA key, is named `synology.com`, and has no
+Subject Alternative Name for `nasi.local`. Modern clients reject that key even
+when TLS 1.3 and the ciphers are fine.
+
+Check the certificate with normal tools:
+
+```sh
+curl -vk https://nasi.local:5006/ -o /dev/null
+echo | openssl s_client -connect nasi.local:5006 -servername nasi.local 2>&1 | head -15
+```
+
+Look for `Server certificate` / `subject` in the curl output and `Public-Key`
+/ `verify error` in the openssl output. A 1024-bit key is the problem.
+
+**Fix the certificate on the NAS** (DSM: Control Panel → Security → Certificate).
+Replace it with a 2048-bit RSA or ECDSA certificate whose Subject Alternative
+Name includes the name you connect to (for example `DNS:nasi.local` and the
+NAS IP). Assign it to the services that use it (WebDAV Server and System
+default are the usual ones).
+
+**Trust is the tradeoff — pick the option that fits your devices:**
+
+- **Public domain you control:** use Let's Encrypt in DSM. It is trusted by
+  macOS, Linux, Windows, Android and iOS with no per-device setup, and it
+  renews automatically. A `.local` name cannot get a public certificate.
+- **LAN-only / `.local` name:** create a certificate (or a small private CA)
+  with the right key size and SAN. Every device that connects must trust that
+  certificate or CA once (macOS Keychain, Linux CA store, Android/iOS
+  certificate install, Windows certificate store). Trusting a private CA once
+  means later certificate renewals do not need a per-device change.
+- **rclone/mynas only:** keep the certificate file on the client and pass it to
+  rclone with `--ca-cert /path/to/cert.pem` (or `ca_cert` in the remote
+  config). This avoids OS trust changes but covers only rclone connections.
+- **Temporary / trusted LAN only:** `rclone --no-check-certificate` or plain
+  HTTP WebDAV on port 5005. Both skip verification; plain HTTP also sends
+  credentials without TLS.
+
+### Synology DSM (WebDAV)
+
+This is the concrete case that triggered the note above: a Synology NAS serving
+WebDAV on `https://nasi.local:5006` with DSM's factory self-signed certificate
+(`Synology Inc. CA`, `CN=synology.com`, 1024-bit RSA, no Subject Alternative
+Name). rclone/Go rejects it as `x509: certificate is using a broken key size`.
+
+**1. Confirm the problem**
+
+```sh
+echo | openssl s_client -connect nasi.local:5006 -servername nasi.local 2>&1 | head -15
+```
+
+You should see `verify error ... key too weak` and `Server public key is 1024 bit`.
+Also check which services use the certificate in DSM: Control Panel → Security
+→ Certificate. The factory cert is often assigned to WebDAV Server, FTPS,
+System default and Synology Storage Console Server.
+
+**2. Create a replacement certificate (on your computer)**
+
+DSM's own self-signed wizard may still generate a weak/unnamed cert on older
+versions, so generating it locally is the predictable path:
+
+```sh
+openssl req -x509 -nodes -newkey rsa:2048 -sha256 -days 3650 \
+  -keyout nasi.key -out nasi.crt \
+  -subj "/CN=nasi.local" \
+  -addext "subjectAltName=DNS:nasi.local,DNS:nasi,IP:192.168.8.173"
+
+openssl x509 -in nasi.crt -noout -subject -ext subjectAltName
+```
+
+Replace `nasi.local` / `nasi` / the IP with the names and address you actually
+use. Drop the `IP:` entry if the address changes.
+
+**3. Import and assign it in DSM**
+
+- Control Panel → Security → Certificate → **Add** → **Add a new certificate**.
+- Choose **Import certificate**.
+- Private key: `nasi.key`. Certificate: `nasi.crt`. (Leave intermediate empty.)
+- After import, click **Settings** / **Configure** and assign the new certificate
+  to the same services the old one served (at least WebDAV Server and System
+  default). DSM restarts the affected services.
+
+Do not delete the old certificate until the new one is assigned and verified.
+
+**4. Verify the new certificate**
+
+```sh
+echo | openssl s_client -connect nasi.local:5006 -servername nasi.local 2>&1 | head -15
+# expect: Server public key is 2048 bit (or ECDSA) and no "key too weak"
+```
+
+**5. Trust it on clients**
+
+Because this is a self-signed/LAN certificate, every device must trust it once
+(or trust your private CA once). This is the unavoidable cost for a `.local`
+name:
+
+- macOS: `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain nasi.crt`
+- Linux (Debian/Ubuntu): copy `nasi.crt` to `/usr/local/share/ca-certificates/` and run `sudo update-ca-certificates`
+- Android/iOS: install the certificate/profile and enable trust for it (exact
+  menus vary by version).
+- rclone only (no OS trust change): `rclone --ca-cert /path/to/nasi.crt ...` or
+  set `ca_cert = /path/to/nasi.crt` in the remote config.
+
+If you have a public domain for the NAS, prefer a Let's Encrypt certificate in
+DSM instead — it removes the per-device trust step entirely.
