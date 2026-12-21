@@ -2,15 +2,13 @@
 # Syntax: https://rclone.org/filtering/
 # One pattern per line. Lines starting with # are comments.
 
+# --- never backup cloud service dirs
+Nextcloud/**
+Library/CloudStorage/**
+
 # --- never back up secrets / rclone itself -------------------------------
-.config/rclone/**
-.ssh/id_*
 .aws/**
-.gnupg/**
 .netrc
-.git-credentials
-.codex/auth.json
-.pi/agent/auth.json
 
 # --- caches / temp / rebuildable junk (macOS) ----------------------------
 .cache/**
