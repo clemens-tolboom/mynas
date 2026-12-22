@@ -223,6 +223,8 @@ common case: it uses a 1024-bit RSA key, is named `synology.com`, and has no
 Subject Alternative Name for `nasi.local`. Modern clients reject that key even
 when TLS 1.3 and the ciphers are fine.
 
+See [rclone tls fail](https://rclone.org/faq/#why-does-rclone-fail-to-connect-over-tls-but-another-client-works)
+
 Check the certificate with normal tools:
 
 ```sh

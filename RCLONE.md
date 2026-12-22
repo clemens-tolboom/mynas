@@ -58,6 +58,8 @@ one for Nextcloud and one for the NAS.
 | Nextcloud files | `SOURCE_REMOTE=nextcloud-alex:` | `NAS_REMOTE=nas-alex:` |
 | Google Drive files | `SOURCE_REMOTE=gdrive-alex:` | `NAS_REMOTE=nas-alex:` |
 
+- Google trotles default client_id. See https://rclone.org/drive/#making-your-own-client-id
+
 ## Name the connections
 
 An easy naming scheme is **service-person**. Alex can reuse `nas-alex` for all
