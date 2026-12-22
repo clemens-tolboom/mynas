@@ -192,7 +192,7 @@ def test_sequential_sync_prune_and_combined_failures(settings, monkeypatch, caps
 
     monkeypatch.setattr(backup, "run", sync)
     monkeypatch.setattr(backup, "prune", prune)
-    assert cli.main(["--config", str(settings), "backup"]) == 1
+    assert cli.main(["--config", str(settings), "backup", "--all"]) == 1
     assert events == [
         ("sync", "alice-drive:"),
         ("sync", str(settings.parent / "local files")),
@@ -287,7 +287,7 @@ def test_local_rclone_round_trip(settings, monkeypatch, capsys, template, os_cac
         (tmp / folder / os_cache / "data.txt").write_text("shared rule")
 
     args = ["--config", str(settings), "backup"]
-    assert cli.main(args) == 0
+    assert cli.main([*args, "--all"]) == 0
     alice = tmp / "nas-alice/homes/alice/backups/cloud/alice-drive"
     clemens = tmp / "nas-clemens/homes/clemens/backups"
     assert (alice / "current/test.txt").read_text() == "alice-drive"

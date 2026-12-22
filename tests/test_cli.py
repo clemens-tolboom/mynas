@@ -55,6 +55,54 @@ def test_list_rejects_bad_config(tmp_path: Path, capsys):
     assert "duplicate entry in SOURCES" in result.err
 
 
+def test_backup_without_flags_lists_ids(tmp_path: Path, capsys, monkeypatch):
+    conf = write_conf(
+        tmp_path, "NAS_HOME_PREFIX=homes\nSOURCES=device/mac-mini\nLOG_ENABLED=true\n"
+    )
+    laptop = tmp_path / "device/laptop"
+    laptop.mkdir()
+    (laptop / "config.conf").write_text("OWNER=alex\n")
+    (laptop / "excludes.txt").touch()
+    monkeypatch.setattr(cli, "open_log", lambda: pytest.fail("unexpected log"))
+    monkeypatch.setattr(backup, "run", lambda *a, **kw: pytest.fail("unexpected sync"))
+
+    assert cli.main(["--config", str(conf), "backup"]) == 0
+    result = capsys.readouterr()
+    assert result.out.splitlines() == [
+        "Backups",
+        "  device/mac-mini",
+        "  device/laptop (inactive)",
+    ]
+    assert result.err == ""
+
+
+def test_backup_all_runs_every_source(tmp_path: Path, capsys, monkeypatch):
+    conf = write_conf(tmp_path, "NAS_HOME_PREFIX=homes\nSOURCES=device/mac-mini, device/laptop\n")
+    laptop = tmp_path / "device/laptop"
+    laptop.mkdir(parents=True)
+    (laptop / "config.conf").write_text(
+        f"OWNER=alex\nNAS_ACCOUNT=alex\nNAS_REMOTE=nas-alex:\nSOURCE_PATH={tmp_path}\n"
+    )
+    (laptop / "excludes.txt").write_text("*.tmp\n")
+    calls = []
+    monkeypatch.setattr(backup, "run", lambda command, **kw: calls.append(command))
+    monkeypatch.setattr(backup, "prune", lambda source, **kw: [])
+
+    assert cli.main(["--config", str(conf), "backup", "--all"]) == 0
+    assert len(calls) == 2
+    assert "nas-clemens:homes/clemens/backups/device/mac-mini/current" in calls[0]
+    assert "nas-alex:homes/alex/backups/device/laptop/current" in calls[1]
+
+
+def test_backup_all_conflicts_with_source(tmp_path: Path, capsys, monkeypatch):
+    monkeypatch.setattr(backup, "run", lambda *a, **kw: pytest.fail("unexpected sync"))
+    code = cli.main(
+        ["--config", str(write_conf(tmp_path)), "backup", "--all", "--source", "device/mac-mini"]
+    )
+    assert code == 2
+    assert "--all and --source cannot be combined" in capsys.readouterr().err
+
+
 def test_dry_run_prints_command(tmp_path: Path, capsys):
     code = cli.main(["--config", str(write_conf(tmp_path)), "backup", "--dry-run"])
     out = capsys.readouterr().out

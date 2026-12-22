@@ -136,7 +136,10 @@ To find a backup ID, run this from the project folder.
 
 ```sh
 pixi run mynas list
+pixi run mynas backup
 ```
+
+Both print the same IDs. Bare `pixi run mynas backup` never starts a sync.
 
 For example, after creating the Nextcloud files but before enabling that backup,
 you might see this list.
@@ -153,15 +156,17 @@ Listing IDs uses only local settings.
 
 | I want to… | Command |
 | --- | --- |
-| Show backup IDs | `pixi run mynas list` |
+| Show backup IDs | `pixi run mynas list` or `pixi run mynas backup` |
 | Check my settings | `pixi run mynas check` |
 | Preview the commands | `pixi run mynas backup --dry-run` |
 | Back up one source | `pixi run mynas backup --source device/laptop-docs` |
-| Back up everything listed in `SOURCES` | `pixi run mynas backup` |
+| Back up everything listed in `SOURCES` | `pixi run mynas backup --all` |
 | List older versions | `pixi run mynas backup list` |
 | Find a file across backups | `pixi run mynas backup search "notes.txt"` |
 
-Backups run when you start them, one source at a time in `SOURCES` order.
+`pixi run mynas backup` alone lists the backup IDs so you can choose
+`--source` or `--all`. Backups run when you start them, one source at a time
+in `SOURCES` order.
 If one fails, mynas continues and lists the failed sources at the end.
 Fix the reported problem and retry that source with `--source`.
 

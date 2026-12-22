@@ -41,8 +41,11 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("list", help="show backup IDs for --source and mark inactive backups")
     commands.add_parser("check", help="check settings against the template and verify excludes")
 
-    run = commands.add_parser("backup", help="back up listed sources to the NAS in order")
+    run = commands.add_parser(
+        "backup", help="show backup IDs, or back up --source / --all in SOURCES order"
+    )
     add_verbose(run, "verbose_backup")
+    run.add_argument("--all", action="store_true", help="back up all sources listed in SOURCES")
     run.add_argument("--dry-run", action="store_true", help="print the rclone command only")
 
     actions = run.add_subparsers(dest="backup_action")
@@ -204,6 +207,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "list":
         return cmd_list(cfg)
+
+    if args.command == "backup" and not args.backup_action:
+        if args.all and hasattr(args, "source"):
+            print("--all and --source cannot be combined", file=sys.stderr)
+            return 2
+        if not (args.all or args.dry_run or hasattr(args, "source")):
+            return cmd_list(cfg)
 
     if args.dry_run and args.backup_action:
         print("--dry-run applies only to backup syncs", file=sys.stderr)

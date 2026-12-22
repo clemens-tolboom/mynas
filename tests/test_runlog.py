@@ -75,7 +75,7 @@ def test_logged_sync_and_list(logged_config: Path, monkeypatch, capsys):
 
     monkeypatch.setattr(subprocess, "Popen", fake_rclone)
     args = ["--config", str(logged_config), "backup"]
-    assert cli.main(args) == 0
+    assert cli.main([*args, "--all"]) == 0
     out = capsys.readouterr()
     assert "ok:" in out.out
     assert "rclone diagnostic" in out.err
@@ -99,7 +99,7 @@ def test_logged_failure_still_reaches_terminal(logged_config: Path, monkeypatch,
         return subprocess.CompletedProcess(command, 5, "", "NAS unavailable\n")
 
     monkeypatch.setattr(subprocess, "run", failed)
-    assert cli.main(["--config", str(logged_config), "backup"]) == 1
+    assert cli.main(["--config", str(logged_config), "backup", "--all"]) == 1
     assert "NAS unavailable" in capsys.readouterr().err
     log = runlog.log_path().read_text()
     assert "NAS unavailable" in log
@@ -143,5 +143,5 @@ def test_unwritable_log_stops_before_sync(logged_config: Path, monkeypatch, caps
     path = runlog.log_path()
     path.mkdir(parents=True)
     monkeypatch.setattr(backup, "run", lambda *a, **kw: pytest.fail("unexpected sync"))
-    assert cli.main(["--config", str(logged_config), "backup"]) == 2
+    assert cli.main(["--config", str(logged_config), "backup", "--all"]) == 2
     assert "cannot write backup log" in capsys.readouterr().err

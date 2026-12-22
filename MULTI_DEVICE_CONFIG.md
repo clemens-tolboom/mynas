@@ -6,12 +6,12 @@ backup can change without moving a cloud account's history.
 
 ## What runs
 
-`mynas backup` runs only the entries in `SOURCES`, in the order listed. Adding
-a directory alone never enables a backup. Remove an entry from the list to
-disable it while keeping its settings and history.
+`mynas backup --all` runs only the entries in `SOURCES`, in the order listed.
+Adding a directory alone never enables a backup. Remove an entry from the list
+to disable it while keeping its settings and history.
 
-Use `mynas list` to find IDs for `--source`. Active IDs appear in run
-order. A device or cloud folder with both configuration files and no
+Use `mynas list` or `mynas backup` to find IDs for `--source`. Active IDs
+appear in run order. A device or cloud folder with both configuration files and no
 entry in `SOURCES` appears at the end with `(inactive)`. You can enable
 it by adding its ID to `SOURCES`.
 
@@ -204,6 +204,7 @@ availability or NAS permissions. The dry run prints the sync commands only.
 
 ```sh
 mynas list
+mynas backup
 mynas check
 mynas backup --dry-run
 mynas backup --source cloud/gdrive-alice --dry-run
@@ -211,7 +212,7 @@ mynas backup list --source device/mac-mini
 mynas backup search Documents/notes.txt
 ```
 
-Use `mynas backup` for the full sequence or
+Use `mynas backup --all` for the full sequence or
 `mynas backup --source device/mac-mini` for one listed source. These commands
 update the NAS. Sync can replace or remove files from `current/`, storing the
 previous copies in `versions/<stamp>/`.

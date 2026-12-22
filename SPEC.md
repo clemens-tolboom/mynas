@@ -49,10 +49,12 @@ Empty version folders are removed.
 - `mynas check` validates all listed configurations and excludes locally.
   Missing or empty optional settings from `config/dist.mynas.conf` produce a
   warning. Template values are examples and are never applied automatically.
-- `mynas backup` processes the listed sources sequentially. If a sync fails,
-  mynas skips pruning for that source and continues with later sources.
-  Any failure produces a non-zero exit status. `--dry-run` only prints the
-  sync commands.
+- `mynas backup` shows backup IDs like `mynas list` unless `--source <ID>`,
+  `--all` or `--dry-run` is given. `--all` processes the listed sources
+  sequentially. If a sync fails, mynas skips pruning for that source and
+  continues with later sources. Any failure produces a non-zero exit status.
+  `--dry-run` only prints the sync commands. `--all` and `--source` cannot be
+  combined.
 - `mynas backup list` lists version stamps.
 - `mynas backup search <path>` searches the mirror and each version.
 - `--source <kind>/<name>` selects one active ID for backup, version listing or search.
@@ -78,8 +80,9 @@ Each `config.conf` sets `OWNER`, `NAS_ACCOUNT`, `NAS_REMOTE` and either
 
 When enabled, `backup`, `backup list` and `backup search` append their outcome
 and rclone diagnostics to the user log. Verbose output can include file names.
-`mynas check` shows the log path. The local commands `list`, `check` and
-`backup --dry-run` leave the log untouched. Sync excludes
+`mynas check` shows the log path. The local commands `list`, `check`,
+`backup` without `--source`/`--all`/`--dry-run`, and `backup --dry-run` leave
+the log untouched. Sync excludes
 the active log automatically when it is inside the source folder.
 
 - macOS uses `~/Library/Logs/mynas/mynas.log`.
