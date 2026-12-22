@@ -55,20 +55,39 @@ def _source_files(folder: Path) -> tuple[Path, Path]:
     return path, excludes
 
 
-def inactive_sources(config: Config) -> list[str]:
-    """Find unlisted file pairs for display only, without reading their contents."""
-    inactive = []
+def _source_folders(config: Config):
+    """Yield unlisted folders with valid source IDs, in display order."""
     for kind in ("device", "cloud"):
         root = config.directory / kind
         if not root.is_dir():
             continue
         for folder in sorted(root.iterdir()):
             name = f"{kind}/{folder.name}"
-            if name in config.sources or not SOURCE_ID.fullmatch(name):
+            if name in config.sources or not SOURCE_ID.fullmatch(name) or not folder.is_dir():
                 continue
-            if all(path.is_file() for path in _source_files(folder)):
-                inactive.append(name)
+            yield name, folder
+
+
+def inactive_sources(config: Config) -> list[str]:
+    """Find unlisted file pairs for display only, without reading their contents."""
+    inactive = []
+    for name, folder in _source_folders(config):
+        if all(path.is_file() for path in _source_files(folder)):
+            inactive.append(name)
     return inactive
+
+
+def incomplete_sources(config: Config) -> list[tuple[str, list[str]]]:
+    """Find unlisted source folders with files but missing the required pair."""
+    incomplete = []
+    for name, folder in _source_folders(config):
+        files = [entry for entry in folder.iterdir() if not entry.name.startswith(".")]
+        if not files:
+            continue
+        missing = [path.name for path in _source_files(folder) if not path.is_file()]
+        if missing:
+            incomplete.append((name, missing))
+    return incomplete
 
 
 def load_source(config: Config, name: str) -> Source:

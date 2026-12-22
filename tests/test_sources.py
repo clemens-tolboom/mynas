@@ -151,7 +151,34 @@ def test_list_recognizes_only_complete_inactive_pairs(settings, capsys):
 
     assert cli.main(["--config", str(settings), "list"]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[1 + len(ORDER) :] == ["  device/old (inactive)", "  cloud/disabled (inactive)"]
+    assert lines[1 + len(ORDER) :] == [
+        "  device/old (inactive)",
+        "  cloud/disabled (inactive)",
+        "warning device/mixed: missing excludes.txt",
+        "warning cloud/missing: missing excludes.txt",
+    ]
+
+
+def test_list_warns_on_typo_and_legacy_pair(settings, capsys):
+    for name, files in {
+        "cloud/onedrive": ("config.conf", "_excludes.txt"),
+        "device/partial": ("config", "_excludes.txt"),
+        "cloud/dotfiles": (".DS_Store",),
+    }.items():
+        folder = settings.parent / name
+        folder.mkdir(parents=True)
+        for filename in files:
+            (folder / filename).touch()
+
+    assert cli.main(["--config", str(settings), "backup"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines == [
+        "Backups",
+        *(f"  {name}" for name in ORDER),
+        "  cloud/disabled (inactive)",
+        "warning device/partial: missing excludes",
+        "warning cloud/onedrive: missing excludes.txt",
+    ]
 
 
 @pytest.mark.parametrize(

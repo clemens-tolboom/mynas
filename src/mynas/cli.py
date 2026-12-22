@@ -12,7 +12,7 @@ from mynas import backup
 from mynas import config as config_mod
 from mynas.config import Config
 from mynas.runlog import log_path, open_log, record
-from mynas.sources import Source, inactive_sources, load_source
+from mynas.sources import Source, inactive_sources, incomplete_sources, load_source
 
 VERBOSE_DESTS = ("verbose", "verbose_backup", "verbose_sub")
 
@@ -137,6 +137,7 @@ def run_backup(args: argparse.Namespace, cfg: Config, log: TextIO | None) -> int
 def cmd_list(cfg: Config) -> int:
     try:
         inactive = inactive_sources(cfg)
+        incomplete = incomplete_sources(cfg)
     except OSError as err:
         print(f"cannot list sources: {err}", file=sys.stderr)
         return 2
@@ -146,6 +147,8 @@ def cmd_list(cfg: Config) -> int:
         print(f"  {name}")
     for name in inactive:
         print(f"  {name} (inactive)")
+    for name, missing in incomplete:
+        print(f"warning {name}: missing {', '.join(missing)}")
     return 0
 
 
