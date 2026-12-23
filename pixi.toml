@@ -3,7 +3,7 @@ authors = ["Clemens Tolboom <clemens@build2be.com>"]
 channels = ["conda-forge"]
 name = "mynas"
 platforms = ["osx-arm64", "linux-64"]
-version = "0.1.12"
+version = "0.1.13"
 
 [dependencies]
 python = "3.15.*"
@@ -15,11 +15,20 @@ mynas = { path = ".", editable = true }
 ruff = "*"
 pytest = "*"
 
-[tasks]
+[feature.librclone.dependencies]
+go = ">=1.26,<2"
+
+[feature.librclone.tasks]
+build-librclone = "python bin/build_librclone.py"
+
+[feature.dev.tasks]
 lint = "ruff check ."
 format = "ruff format ."
 test = "pytest -q"
-check = { depends-on = ["lint", "test"] }
+check-python = { depends-on = ["lint", "test"] }
+check-rust = "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked && cargo test --workspace --locked"
+check = { depends-on = ["check-python"] }
 
 [environments]
 default = { features = ["dev"], solve-group = "default" }
+librclone = { features = ["librclone"], solve-group = "default" }
