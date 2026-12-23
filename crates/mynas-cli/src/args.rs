@@ -7,10 +7,30 @@ pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
   backup                             Same as list
   backup --dry-run [--all | --source ID] [-v|-vv]
                                      Print the sync plan without running it
+  backup (--all | --source ID)       Sync and prune after successful transfer
+  backup list [--source ID]          List version folders
+  backup search PATH [--source ID]   Find a path in current and versions
   -V, --version                      Show CLI and core versions and librclone pin
   -h, --help                         Show this help
 
-Rust supports local commands only. No backups are executed.";
+Sync, version listing and search require a build with librclone.";
+
+#[derive(Debug)]
+pub enum Backup {
+    Sync,
+    Versions,
+    Search(PathBuf),
+}
+
+impl std::fmt::Display for Backup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Sync => write!(f, "sync"),
+            Self::Versions => write!(f, "list versions"),
+            Self::Search(path) => write!(f, "search {}", path.display()),
+        }
+    }
+}
 
 #[derive(Debug)]
 pub enum Command {
@@ -19,6 +39,11 @@ pub enum Command {
     Check,
     List,
     Preview {
+        source: Option<String>,
+        verbosity: u8,
+    },
+    Run {
+        action: Backup,
         source: Option<String>,
         verbosity: u8,
     },
@@ -73,17 +98,35 @@ fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<
     let mut dry = false;
     let mut all = false;
     let mut source = None;
+    let mut subcommand = None;
+    let mut path = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => return Ok(Command::Help),
             "--dry-run" => dry = true,
             "--all" => all = true,
-            "--source" => source = Some(args.next().ok_or("--source requires a source ID")?),
+            "--source" if source.is_none() => {
+                source = Some(
+                    args.next()
+                        .filter(|s| !s.starts_with('-') && !s.is_empty())
+                        .ok_or("--source requires a source ID")?,
+                );
+            }
+            "list" | "search" if subcommand.is_none() => subcommand = Some(arg),
             _ => {
                 if let Some(id) = arg.strip_prefix("--source=") {
+                    if source.is_some() || id.is_empty() {
+                        return Err("give exactly one source ID".into());
+                    }
                     source = Some(id.to_owned());
                 } else if let Some(level) = verbose(&arg) {
                     verbosity = verbosity.saturating_add(level);
+                } else if subcommand.as_deref() == Some("search")
+                    && path.is_none()
+                    && !arg.starts_with('-')
+                    && !arg.is_empty()
+                {
+                    path = Some(PathBuf::from(arg));
                 } else {
                     return Err(format!("unsupported backup argument: {arg}"));
                 }
@@ -93,25 +136,37 @@ fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<
     if all && source.is_some() {
         return Err("--all and --source cannot be combined".into());
     }
-    if dry {
-        Ok(Command::Preview { source, verbosity })
-    } else if all || source.is_some() {
-        Err("Rust backup execution is unavailable. Use backup --dry-run to preview.".into())
-    } else {
-        Ok(Command::List)
-    }
+    let action = match subcommand.as_deref() {
+        Some(_) if dry => return Err("--dry-run applies only to backup syncs".into()),
+        Some("search") => Backup::Search(path.ok_or("backup search requires a path")?),
+        Some("list") => Backup::Versions,
+        None if dry => return Ok(Command::Preview { source, verbosity }),
+        None if !all && source.is_none() => return Ok(Command::List),
+        None => Backup::Sync,
+        _ => unreachable!(),
+    };
+    Ok(Command::Run {
+        action,
+        source,
+        verbosity,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn backup_cannot_execute() {
+    fn reject_ambiguous_or_incomplete_requests() {
         for args in [
-            "backup --source cloud/a",
-            "backup --all",
-            "backup list",
-            "backup search x",
+            "backup --source cloud/a --all",
+            "backup --source cloud/a --source cloud/b",
+            "backup --source --dry-run",
+            "backup --source=",
+            "backup --all --unknown",
+            "backup list --dry-run",
+            "backup --dry-run search x",
+            "backup search --source cloud/a",
+            "backup search x y",
             "backup --dry-run --source",
         ] {
             assert!(
@@ -119,9 +174,49 @@ mod tests {
                 "{args}"
             );
         }
+    }
+
+    #[test]
+    fn only_explicit_selection_can_start_a_sync() {
+        let parse_command = |args: &str| {
+            parse(args.split_whitespace().map(str::to_owned))
+                .unwrap()
+                .command
+        };
+        assert!(matches!(parse_command("backup -v"), Command::List));
         assert!(matches!(
-            parse(["backup".into()].into_iter()).unwrap().command,
-            Command::List
+            parse_command("backup --all --dry-run"),
+            Command::Preview { .. }
+        ));
+        assert!(matches!(
+            parse_command("backup --all"),
+            Command::Run {
+                action: Backup::Sync,
+                source: None,
+                ..
+            }
+        ));
+        assert!(matches!(
+            parse_command("backup --source=cloud/a"),
+            Command::Run {
+                action: Backup::Sync,
+                source: Some(_),
+                ..
+            }
+        ));
+        assert!(matches!(
+            parse_command("backup --source cloud/a list"),
+            Command::Run {
+                action: Backup::Versions,
+                ..
+            }
+        ));
+        assert!(matches!(
+            parse_command("backup search -v x"),
+            Command::Run {
+                action: Backup::Search(_),
+                ..
+            }
         ));
     }
 }

@@ -2,7 +2,7 @@
 mod cli;
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{env, fs, process};
 
@@ -12,14 +12,7 @@ fn main() -> Result<ExitCode> {
     let scratch = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scratch/rust");
     fs::create_dir_all(&scratch)?;
     let scratch = scratch.canonicalize()?;
-    if let Some(name) = env::var_os("MYNAS_ISOLATED_CHILD") {
-        let dir = env::current_dir()?;
-        assert_eq!(dir.parent(), Some(scratch.as_path()));
-        assert_eq!(dir.file_name(), Some(name.as_os_str()));
-        assert!(name.to_string_lossy().starts_with("backup-"));
-        assert_eq!(env::var_os("HOME").as_deref(), Some(dir.as_os_str()));
-        return cli::run(&dir);
-    }
+
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let root = scratch.join(format!("backup-{}-{nonce}", process::id()));
     fs::create_dir(&root)?;
@@ -52,35 +45,6 @@ impl Drop for Fixture {
 }
 
 impl Fixture {
-    fn isolated(&self, program: &Path) -> Command {
-        let root = &self.0;
-        let mut command = Command::new(program);
-        command
-            .current_dir(root)
-            .env_clear()
-            .env("HOME", root)
-            .env("XDG_CONFIG_HOME", root)
-            .env("XDG_STATE_HOME", root.join("state"))
-            .env("RCLONE_CONFIG", root.join("rclone/rclone.conf"));
-        command
-    }
-
-    fn command(&self, args: &[&str], expected: i32) -> Result<String> {
-        let output = self
-            .isolated(&env::current_exe()?)
-            .args(args)
-            .env("MYNAS_ISOLATED_CHILD", self.0.file_name().unwrap())
-            .env("PATH", self.0.join("bin"))
-            .output()?;
-        assert_eq!(output.status.code(), Some(expected), "{args:?}: {output:?}");
-        if args == ["backup", "--all"] && expected == 1 {
-            let err = String::from_utf8(output.stderr)?;
-            assert!(err.contains("device/test: sync/sync failed"), "{err}");
-            assert!(err.ends_with("failed sources: device/test\n"), "{err}");
-        }
-        Ok(String::from_utf8(output.stdout)?)
-    }
-
     fn python_round_trip(&self) -> Result<()> {
         // Only this child needs the rclone executable. Use a fixed, distinct stamp
         // so the test never waits on or changes the host clock.
@@ -169,7 +133,9 @@ impl Fixture {
         ] {
             fs::create_dir_all(root.join(folder))?;
         }
-        fs::write(root.join("rclone/rclone.conf"), aliases(root))?;
+        // A different default file proves the CLI honors RCLONE_CONFIG.
+        fs::write(root.join("rclone/rclone.conf"), "")?;
+        fs::write(root.join("selected.conf"), aliases(root))?;
         let settings =
             "NAS_HOME_PREFIX=homes\nSOURCES=device/test,cloud/second\nLOG_ENABLED=true\n";
         fs::write(root.join("mynas.conf"), settings)?;
@@ -188,6 +154,17 @@ impl Fixture {
         fs::write(input.join("skip.tmp"), "device only")?;
         fs::write(root.join("family/keep.tmp"), "public")?;
         fs::write(root.join("family/skip.private"), "private")?;
+        assert_eq!(
+            self.command(&["backup"], 0)?,
+            "Backups\n  device/test\n  cloud/second\n"
+        );
+        let preview = self.command(&["backup", "--dry-run", "--all"], 0)?;
+        assert_eq!(preview.matches("rclone sync ").count(), 2);
+        self.command(&["backup", "--all", "--source", "device/test"], 2)?;
+        self.command(&["backup", "search", "--source", "device/test"], 2)?;
+        assert_eq!(fs::read_dir(root.join("nas"))?.count(), 0);
+        assert!(!root.join("state/mynas/mynas.log").exists());
+        assert!(!root.join("Library/Logs/mynas/mynas.log").exists());
         self.command(&["backup", "--all"], 0)?;
         let first = root.join("nas/homes/alice/backups/device/test");
         let second = root.join("nas/homes/bob/backups/cloud/second/current");
@@ -200,12 +177,29 @@ impl Fixture {
         assert!(!second.join("skip.private").exists());
         let list = ["backup", "list", "--source", "device/test"];
         assert_eq!(self.command(&list, 0)?, "no versions\n");
+        assert_eq!(
+            self.command(&["backup", "list", "-vv"], 0)?,
+            "device/test no versions\ncloud/second no versions\n"
+        );
+        assert_eq!(
+            self.command(&["backup", "search", "keep.tmp"], 0)?,
+            "cloud/second current\n"
+        );
+        assert_eq!(
+            self.command(&["backup", "search", "unknown"], 1)?,
+            "not found: unknown\n"
+        );
+        self.command(&["backup", "--source", "device/unlisted"], 2)?;
 
         fs::write(input.join("sample.txt"), "a much longer update")?;
         self.command(&["backup", "--source", "device/test"], 0)?;
         let stamp = self.command(&list, 0)?;
         let stamp = stamp.trim();
         assert_eq!(stamp.len(), 15);
+        assert_eq!(
+            self.command(&["backup", "list"], 0)?,
+            format!("device/test {stamp}\ncloud/second no versions\n")
+        );
         let old = first.join("versions").join(stamp).join("sample.txt");
         assert_eq!(fs::read_to_string(&old)?, "original");
         let search = |path: &str, code| {

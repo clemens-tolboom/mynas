@@ -1,77 +1,44 @@
-//! Test-only command adapter for the real core runner.
-use super::Result;
-use mynas_core::config::Settings;
-use mynas_core::run::{Action, Outcome};
-use mynas_core::{Error, Rclone};
-use serde_json::json;
+//! Run the production CLI with a private home, local aliases and an empty PATH.
+use super::{Fixture, Result, aliases};
+use std::fs;
 use std::path::Path;
-use std::process::ExitCode;
-use std::{env, fs};
+use std::process::Command;
 
-pub fn run(root: &Path) -> Result<ExitCode> {
-    let args: Vec<_> = env::args().skip(1).collect();
-    let (action, selected) = match args.as_slice() {
-        [cmd, flag] if cmd == "backup" && flag == "--all" => (Action::Sync, None),
-        [cmd, flag, id] if cmd == "backup" && flag == "--source" => {
-            (Action::Sync, Some(id.as_str()))
-        }
-        [cmd, sub, flag, id] if cmd == "backup" && sub == "list" && flag == "--source" => {
-            (Action::List, Some(id.as_str()))
-        }
-        [cmd, sub, path, flag, id] if cmd == "backup" && sub == "search" && flag == "--source" => {
-            (Action::Search(Path::new(path)), Some(id.as_str()))
-        }
-        _ => return Err("unexpected isolated test arguments".into()),
-    };
-    let config = root.join("rclone/rclone.conf");
-    assert_eq!(fs::read_to_string(&config)?, super::aliases(root));
-    let cfg = Settings::read(&root.join("mynas.conf"))?.validate()?;
-    let mut rc = Rclone::initialize()?;
-    let paths = rc.rpc("config/paths", &json!({}))?;
-    assert_eq!(paths["config"], json!(config));
-    let reports = rc.run(&cfg, action, selected)?;
-    let mut failed = Vec::new();
-    let mut code = 0;
-    for report in reports {
-        match report.result {
-            Ok(Outcome::Synced {
-                origin,
-                current,
-                backup_dir,
-                pruned,
-            }) => {
-                println!("ok: {origin} -> {current}");
-                println!("changed files -> {backup_dir}");
-                for name in pruned {
-                    println!("pruned: {} {name}", report.name);
-                }
-            }
-            Ok(Outcome::Versions(names)) => {
-                if names.is_empty() {
-                    println!("no versions");
-                }
-                for name in names {
-                    println!("{name}");
-                }
-            }
-            Ok(Outcome::Matches(hits)) => {
-                if hits.is_empty() {
-                    println!("not found: {}", args[2]);
-                    code = 1;
-                }
-                for hit in hits {
-                    println!("{hit}");
-                }
-            }
-            Err(error) => {
-                code = code.max(if error.is::<Error>() { 1 } else { 2 });
-                eprintln!("{}: {error}", report.name);
-                failed.push(report.name);
-            }
-        }
+impl Fixture {
+    pub(super) fn isolated(&self, program: &Path) -> Command {
+        let root = &self.0;
+        let mut command = Command::new(program);
+        command
+            .current_dir(root)
+            .env_clear()
+            .env("HOME", root)
+            .env("XDG_CONFIG_HOME", root)
+            .env("XDG_STATE_HOME", root.join("state"))
+            .env("RCLONE_CONFIG", root.join("selected.conf"));
+        command
     }
-    if !failed.is_empty() {
-        eprintln!("failed sources: {}", failed.join(", "));
+
+    pub(super) fn command(&self, args: &[&str], expected: i32) -> Result<String> {
+        assert_eq!(
+            fs::read_to_string(self.0.join("selected.conf"))?,
+            aliases(&self.0)
+        );
+        let output = self
+            .isolated(Path::new(env!("CARGO_BIN_EXE_mynas")))
+            .args(["--config", "mynas.conf"])
+            .args(args)
+            .env("PATH", self.0.join("bin"))
+            .output()?;
+        assert_eq!(output.status.code(), Some(expected), "{args:?}: {output:?}");
+        if args == ["backup", "--all"] && expected == 1 {
+            let err = String::from_utf8_lossy(&output.stderr);
+            assert!(err.contains("device/test: sync/sync failed"), "{err}");
+            assert!(err.ends_with("failed sources: device/test\n"), "{err}");
+        }
+        if args.contains(&"-vv") {
+            let err = String::from_utf8_lossy(&output.stderr);
+            assert!(err.contains("device/test: list versions finished"), "{err}");
+        }
+        Ok(String::from_utf8(output.stdout)?)
     }
-    Ok(ExitCode::from(code))
 }

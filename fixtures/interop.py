@@ -10,7 +10,7 @@ from mynas.sources import load_source
 def main():
     root = Path.cwd()
     scratch = Path(__file__).resolve().parents[1] / "scratch/rust"
-    remotes = root / "rclone/rclone.conf"
+    remotes = root / "selected.conf"
     if (
         root.parent != scratch.resolve()
         or not root.name.startswith("backup-")

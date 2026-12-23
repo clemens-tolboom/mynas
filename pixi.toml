@@ -22,7 +22,8 @@ go = ">=1.26,<2"
 build-librclone = "python bin/build_librclone.py"
 
 [feature.dev.tasks]
-mynas-rs = "cargo run --quiet --locked -p mynas-cli --"
+mynas-rs = "cargo run --quiet --locked -p mynas-cli --features librclone --"
+mynas-rs-local = "cargo run --quiet --locked -p mynas-cli --"
 librclone-version = { cmd = "cargo run --quiet --locked -p mynas-cli --features librclone --example librclone_version", env = { RCLONE_CONFIG = "/dev/null" } }
 lint = "ruff check ."
 format = "ruff format ."

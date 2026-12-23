@@ -29,7 +29,45 @@ pub fn run(command: Command, path: Option<PathBuf>) -> ExitCode {
         Command::List => list(&cfg),
         Command::Check => check(&cfg, &path),
         Command::Preview { source, verbosity } => preview(&cfg, source.as_deref(), verbosity),
+        Command::Run {
+            action,
+            source,
+            verbosity,
+        } => run_backup(cfg, action, source.as_deref(), verbosity),
         _ => unreachable!("help and version are handled before loading the config"),
+    }
+}
+
+fn run_backup(
+    mut cfg: Config,
+    action: crate::args::Backup,
+    source: Option<&str>,
+    verbosity: u8,
+) -> ExitCode {
+    if verbosity > 0 {
+        cfg.log_verbosity = verbosity.min(2);
+    }
+    if cfg.log_verbosity > 0 {
+        eprintln!(
+            "{} for {}",
+            action,
+            source.unwrap_or("all configured sources")
+        );
+    }
+    #[cfg(feature = "librclone")]
+    match crate::live::run(&cfg, action, source) {
+        Ok(code) => code,
+        Err(err) => {
+            eprintln!("backup failed: {err}");
+            ExitCode::from(2)
+        }
+    }
+    #[cfg(not(feature = "librclone"))]
+    {
+        eprintln!(
+            "This build has no librclone support. Use pixi run mynas-rs or build with --features librclone."
+        );
+        ExitCode::from(2)
     }
 }
 

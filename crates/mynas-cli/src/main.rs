@@ -1,4 +1,6 @@
 mod args;
+#[cfg(feature = "librclone")]
+mod live;
 mod local;
 
 use args::{Command, HELP};
