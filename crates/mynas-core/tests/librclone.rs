@@ -1,3 +1,4 @@
+use mynas_core::sources::{Origin, Source};
 use mynas_core::{Error, Rclone};
 use serde_json::json;
 use std::path::Path;
@@ -9,18 +10,22 @@ const FILE: &str = "mynas-✓.txt";
 
 #[test]
 fn local_rpc() -> Result<(), Box<dyn std::error::Error>> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scratch/rust");
+    fs::create_dir_all(&root)?;
+    let root = root.canonicalize()?;
     // Start the same test binary with a clean environment before Go starts.
     // All RPCs, including recovery, run in that single process.
-    if env::var_os("MYNAS_RPC_CHILD").is_some() {
+    if let Some(name) = env::var_os("MYNAS_RPC_CHILD") {
+        let cwd = env::current_dir()?;
+        assert_eq!(cwd.parent(), Some(root.as_path()));
+        assert_eq!(cwd.file_name(), Some(name.as_os_str()));
+        assert!(name.to_string_lossy().starts_with("rpc-"));
         return exercise_rpc();
     }
 
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scratch/rust");
-    fs::create_dir_all(&root)?;
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let dir = root
-        .canonicalize()?
-        .join(format!("rpc-{}-{stamp}", process::id()));
+    let name = format!("rpc-{}-{stamp}", process::id());
+    let dir = root.join(&name);
     fs::create_dir(&dir)?;
     let run = || -> std::io::Result<_> {
         fs::create_dir(dir.join("rclone"))?;
@@ -33,7 +38,7 @@ fn local_rpc() -> Result<(), Box<dyn std::error::Error>> {
             .args(["--exact", "local_rpc", "--nocapture"])
             .current_dir(&dir)
             .env_clear()
-            .env("MYNAS_RPC_CHILD", "1")
+            .env("MYNAS_RPC_CHILD", name)
             .env("HOME", &dir)
             .env("XDG_CONFIG_HOME", &dir)
             .env("PATH", dir.join("bin"))
@@ -73,10 +78,70 @@ fn exercise_rpc() -> Result<(), Box<dyn std::error::Error>> {
     assert!(!error.to_string().contains("test-token-value"));
     let second = rclone.rpc("operations/list", &params)?;
     assert_eq!(second["list"][0]["Path"], FILE);
+    exercise_mirror(&mut rclone)?;
     drop(rclone);
     assert!(matches!(
         Rclone::initialize(),
         Err(Error::AlreadyInitialized)
     ));
+    Ok(())
+}
+
+fn exercise_mirror(rclone: &mut Rclone) -> Result<(), Box<dyn std::error::Error>> {
+    let root = env::current_dir()?;
+    let input = root.join("source");
+    let destination = root.join("local storage");
+    let log = input.join("logs/mynas.log");
+    let source = Source {
+        origin: Origin::Device(input.clone()),
+        destination: destination.to_str().unwrap().into(),
+        owner: "test".into(),
+        excludes: vec![root.join("template.txt"), root.join("device.txt")],
+    };
+    fs::create_dir(input.join("empty"))?;
+    fs::create_dir(input.join("logs"))?;
+    fs::write(&log, "active log")?;
+    fs::write(&source.excludes[0], "*.tmp\n")?;
+    fs::write(&source.excludes[1], "/private.txt\n")?;
+    fs::write(input.join("cache.tmp"), "template")?;
+    fs::write(input.join("private.txt"), "device")?;
+    fs::write(input.join("deleted.txt"), "recover me")?;
+
+    rclone.sync(&source.prepare_sync(Some(&log))?)?;
+    let current = destination.join("current");
+    assert_eq!(fs::read_to_string(current.join(FILE))?, "local test");
+    assert!(current.join("empty").is_dir());
+    for path in ["cache.tmp", "private.txt", "logs/mynas.log"] {
+        assert!(
+            !current.join(path).exists(),
+            "unexpected mirror entry {path}"
+        );
+    }
+    assert!(rclone.list_versions(&source)?.is_empty());
+
+    fs::write(input.join(FILE), "updated file with a different size")?;
+    fs::remove_file(input.join("deleted.txt"))?;
+    rclone.sync(&source.prepare_sync(Some(&log))?)?;
+    assert_eq!(
+        fs::read_to_string(current.join(FILE))?,
+        "updated file with a different size"
+    );
+    assert!(!current.join("deleted.txt").exists());
+    let stamps = rclone.list_versions(&source)?;
+    assert_eq!(stamps.len(), 1);
+    let old = destination.join("versions").join(&stamps[0]);
+    assert_eq!(fs::read_to_string(old.join(FILE))?, "local test");
+    assert_eq!(fs::read_to_string(old.join("deleted.txt"))?, "recover me");
+    assert_eq!(
+        rclone.search(&source, Path::new(FILE))?,
+        ["current", &stamps[0]]
+    );
+    assert_eq!(rclone.search(&source, &input.join("deleted.txt"))?, stamps);
+    assert!(rclone.search(&source, Path::new("../secret")).is_err());
+    assert!(rclone.search(&source, Path::new("absent"))?.is_empty());
+
+    rclone.sync(&source.prepare_sync(Some(&log))?)?;
+    assert_eq!(rclone.list_versions(&source)?, stamps);
+    assert_eq!(fs::read_to_string(old.join(FILE))?, "local test");
     Ok(())
 }

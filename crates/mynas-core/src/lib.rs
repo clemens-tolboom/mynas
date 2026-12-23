@@ -7,6 +7,8 @@
 mod ffi;
 
 #[cfg(feature = "librclone")]
+mod backup;
+#[cfg(feature = "librclone")]
 mod rclone;
 #[cfg(feature = "librclone")]
 pub use rclone::{Error, Rclone};

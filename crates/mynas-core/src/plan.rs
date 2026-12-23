@@ -1,4 +1,4 @@
-//! Build preview arguments. This module never executes them or opens a log.
+//! Plan a sync without running it or opening a log.
 use crate::config::{ConfigError::*, Result};
 use crate::sources::{Origin, Source};
 use jiff::{Timestamp, Zoned, tz::TimeZone};
@@ -20,8 +20,8 @@ pub fn log_path() -> Result<PathBuf> {
     Ok(root.join("mynas/mynas.log"))
 }
 
-// Resolve symlinks in existing parents without creating the log or its directory.
-fn resolve_log(path: &Path) -> Result<PathBuf> {
+// Resolve existing parents even for an unwritten log or a deleted search target.
+pub(crate) fn resolve_path(path: &Path) -> Result<PathBuf> {
     for parent in path.ancestors() {
         match fs::canonicalize(parent) {
             Ok(base) => return Ok(base.join(path.strip_prefix(parent).expect("ancestor"))),
@@ -29,44 +29,68 @@ fn resolve_log(path: &Path) -> Result<PathBuf> {
             Err(err) => return Err(Io(parent.into(), err)),
         }
     }
-    Err(Invalid(format!(
-        "cannot resolve log path {}",
-        path.display()
-    )))
+    Err(Invalid(format!("cannot resolve path {}", path.display())))
+}
+
+/// Common inputs for the printable command and the in-process sync.
+pub struct SyncPlan<'a> {
+    pub(crate) source: &'a Source,
+    pub(crate) current: String,
+    pub(crate) backup_dir: String,
+    pub(crate) log_exclude: Option<String>,
 }
 
 impl Source {
-    /// Choose a local version timestamp for this source when its plan is built.
     pub fn sync_plan(&self, verbosity: u8, log: Option<&Path>) -> Result<Vec<String>> {
-        let zone = TimeZone::try_system().map_err(LocalTimeZone)?;
-        self.sync_plan_at(&Timestamp::now().to_zoned(zone), verbosity, log)
+        Ok(self.prepare_sync(log)?.arguments(verbosity))
     }
 
-    fn sync_plan_at(&self, now: &Zoned, verbosity: u8, log: Option<&Path>) -> Result<Vec<String>> {
+    /// Choose a local version timestamp once per source.
+    pub fn prepare_sync(&self, log: Option<&Path>) -> Result<SyncPlan<'_>> {
+        let zone = TimeZone::try_system().map_err(LocalTimeZone)?;
+        self.sync_plan_at(&Timestamp::now().to_zoned(zone), log)
+    }
+
+    fn sync_plan_at(&self, now: &Zoned, log: Option<&Path>) -> Result<SyncPlan<'_>> {
         self.check_inputs()?;
         let stamp = now.strftime("%Y%m%d-%H%M%S");
+        let mut log_exclude = None;
+        if let (Origin::Device(root), Some(log)) = (&self.origin, log) {
+            let root = fs::canonicalize(root).map_err(|e| Io(root.clone(), e))?;
+            if let Ok(rel) = resolve_path(log)?.strip_prefix(root) {
+                log_exclude = Some(format!("/{}", rel.display()));
+            }
+        }
+        Ok(SyncPlan {
+            source: self,
+            current: format!("{}/current", self.destination),
+            backup_dir: format!("{}/versions/{stamp}", self.destination),
+            log_exclude,
+        })
+    }
+}
+
+impl SyncPlan<'_> {
+    fn arguments(&self, verbosity: u8) -> Vec<String> {
         let mut args = vec![
             "rclone".into(),
             "sync".into(),
-            self.origin.to_string(),
-            format!("{}/current", self.destination),
+            self.source.origin.to_string(),
+            self.current.clone(),
             "--backup-dir".into(),
-            format!("{}/versions/{stamp}", self.destination),
+            self.backup_dir.clone(),
         ];
-        for file in &self.excludes {
+        for file in &self.source.excludes {
             args.extend(["--exclude-from".into(), file.display().to_string()]);
         }
-        if let (Origin::Device(root), Some(log)) = (&self.origin, log) {
-            let root = fs::canonicalize(root).map_err(|e| Io(root.clone(), e))?;
-            if let Ok(rel) = resolve_log(log)?.strip_prefix(root) {
-                args.extend(["--exclude".into(), format!("/{}", rel.display())]);
-            }
+        if let Some(pattern) = &self.log_exclude {
+            args.extend(["--exclude".into(), pattern.clone()]);
         }
         args.push("--create-empty-src-dirs".into());
         if verbosity > 0 {
             args.push(if verbosity == 1 { "-v" } else { "-vv" }.into());
         }
-        Ok(args)
+        args
     }
 }
 
@@ -89,7 +113,7 @@ mod tests {
             ("2026-03-29T01:00:00Z", "20260329-030000"),
         ] {
             let now = utc.parse::<Timestamp>().unwrap().to_zoned(zone.clone());
-            let args = source.sync_plan_at(&now, 0, None).unwrap();
+            let args = source.sync_plan_at(&now, None).unwrap().arguments(0);
             assert_eq!(
                 args[5],
                 format!("{}/versions/{expected}", source.destination)
@@ -108,7 +132,7 @@ mod tests {
         };
         let log = root.join("missing/logs/mynas.log");
         let now = "2026-12-23T12:34:56Z[UTC]".parse().unwrap();
-        let args = source.sync_plan_at(&now, 3, Some(&log)).unwrap();
+        let args = source.sync_plan_at(&now, Some(&log)).unwrap().arguments(3);
         assert_eq!(
             args[5],
             "nas:homes/alice/backups/device/mac/versions/20261223-123456"
