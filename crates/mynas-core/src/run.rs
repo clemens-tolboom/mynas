@@ -1,4 +1,4 @@
-//! Sequential source execution and per-user outcome logging. Pruning is separate.
+//! Sequential source execution, post-sync retention and per-user outcome logging.
 use crate::Rclone;
 use crate::config::Config;
 use crate::plan::log_path;
@@ -35,6 +35,7 @@ pub enum Outcome {
         origin: String,
         current: String,
         backup_dir: String,
+        pruned: Vec<String>,
     },
     Versions(Vec<String>),
     Matches(Vec<String>),
@@ -104,7 +105,7 @@ impl Rclone {
                         cfg.log_verbosity
                     ),
                 )?;
-                let outcome = self.run_source(&source, action, &mut log)?;
+                let outcome = self.run_source(cfg, &source, action, &mut log)?;
                 Log::record(
                     &mut log,
                     format_args!("backup {verb} finished (exit=0) for {name}"),
@@ -127,6 +128,7 @@ impl Rclone {
 
     fn run_source(
         &mut self,
+        cfg: &Config,
         source: &Source,
         action: Action<'_>,
         log: &mut Option<Log>,
@@ -142,10 +144,14 @@ impl Rclone {
                     ),
                 )?;
                 self.sync(&plan)?;
+                let pruned = self.prune(source, cfg, |name| {
+                    Log::record(log, format_args!("pruned {name}"))
+                })?;
                 Ok(Outcome::Synced {
                     origin: source.origin.to_string(),
                     current: plan.current,
                     backup_dir: plan.backup_dir,
+                    pruned,
                 })
             }
             Action::List => Ok(Outcome::Versions(self.list_versions(source)?)),

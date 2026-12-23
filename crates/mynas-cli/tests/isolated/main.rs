@@ -26,7 +26,7 @@ fn main() -> Result<ExitCode> {
     let fixture = Fixture(root);
     fixture.exercise()?;
     drop(fixture);
-    println!("isolated backup, history, log and failure recovery passed");
+    println!("isolated backup, history, pruning, log and failure recovery passed");
     Ok(ExitCode::SUCCESS)
 }
 
@@ -113,6 +113,49 @@ impl Fixture {
         Ok(())
     }
 
+    fn check_pruning(&self, settings: &str, versions: &Path) -> Result<()> {
+        // Fixed dates keep this independent of the current time and time zone.
+        for name in [
+            "19990101-000000",
+            "20010101-000000",
+            "20260230-123456",
+            "manual",
+        ] {
+            fs::create_dir_all(versions.join(name))?;
+            fs::write(versions.join(name).join("item"), "snapshot")?;
+        }
+        fs::write(versions.join("19980101-000000"), "regular file")?;
+        fs::create_dir(versions.join("90000101-000000"))?;
+        fs::create_dir_all(versions.join("90010101-000000/child"))?;
+        let config = self.0.join("mynas.conf");
+        let backup = ["backup", "--source", "device/test"];
+        fs::write(&config, format!("{settings}NAS_PRUNE_COUNT=4\n"))?;
+        let output = self.command(&backup, 0)?;
+        assert_eq!(
+            output
+                .lines()
+                .filter(|s| s.starts_with("pruned:"))
+                .collect::<Vec<_>>(),
+            [
+                "pruned: device/test 19990101-000000",
+                "pruned: device/test 90000101-000000",
+            ]
+        );
+        assert!(!versions.join("19990101-000000").exists());
+        assert!(!versions.join("90000101-000000").exists());
+        assert!(versions.join("20010101-000000/item").is_file());
+
+        fs::write(&config, format!("{settings}NAS_PRUNE_AGE=1yr\n"))?;
+        let output = self.command(&backup, 0)?;
+        assert!(output.contains("pruned: device/test 20010101-000000"));
+        assert!(!versions.join("20010101-000000").exists());
+        assert!(versions.join("90010101-000000/child").is_dir());
+        assert!(versions.join("19980101-000000").is_file());
+        assert!(versions.join("20260230-123456/item").is_file());
+        assert!(versions.join("manual/item").is_file());
+        Ok(())
+    }
+
     fn exercise(&self) -> Result<()> {
         let root = &self.0;
         for folder in [
@@ -127,7 +170,8 @@ impl Fixture {
             fs::create_dir_all(root.join(folder))?;
         }
         fs::write(root.join("rclone/rclone.conf"), aliases(root))?;
-        let settings = "NAS_HOME_PREFIX=homes\nSOURCES=device/test,cloud/second\nLOG_ENABLED=true\nNAS_PRUNE_COUNT=0\n";
+        let settings =
+            "NAS_HOME_PREFIX=homes\nSOURCES=device/test,cloud/second\nLOG_ENABLED=true\n";
         fs::write(root.join("mynas.conf"), settings)?;
         fs::write(
             root.join("device/test/config.conf"),
@@ -174,12 +218,28 @@ impl Fixture {
             self.python_round_trip()?;
         }
 
-        // Force a real transfer failure. Preserve existing history and continue to Bob.
+        let bob = second.parent().unwrap().join("versions");
+        let saved = bob.join("19980101-000000");
+        fs::create_dir_all(&saved)?;
+        fs::write(saved.join("item"), "other source")?;
+        fs::create_dir(bob.join("manual"))?;
+        self.check_pruning(settings, &first.join("versions"))?;
+        assert!(saved.join("item").is_file());
+
+        // Force a real transfer failure. Only Bob's successful sync may prune.
+        fs::write(
+            root.join("mynas.conf"),
+            format!("{settings}NAS_PRUNE_COUNT=0\n"),
+        )?;
         fs::rename(first.join("current"), first.join("saved"))?;
         fs::write(first.join("current"), "not a directory")?;
         fs::write(root.join("family/after.txt"), "still ran")?;
         let output = self.command(&["backup", "--all"], 1)?;
         assert!(output.contains("ok: family: -> nas:homes/bob/backups/cloud/second/current"));
+        assert!(output.contains("pruned: cloud/second 19980101-000000"));
+        assert!(!output.contains("pruned: device/test"));
+        assert!(bob.join("manual").is_dir());
+        assert_eq!(fs::read_dir(&bob)?.count(), 1);
         assert_eq!(fs::read_to_string(second.join("after.txt"))?, "still ran");
         assert_eq!(fs::read_to_string(&old)?, "original");
 
@@ -189,6 +249,7 @@ impl Fixture {
             root.join("state/mynas/mynas.log")
         };
         let history = fs::read_to_string(&log)?;
+        assert!(history.contains("pruned 90000101-000000"));
         assert!(history.contains("backup sync started for device/test"));
         assert!(history.contains("backup sync finished (exit=0) for device/test"));
         assert!(history.contains("backup list finished (exit=0) for device/test"));
@@ -197,6 +258,7 @@ impl Fixture {
             .split_once("backup sync failed for device/test: sync/sync failed")
             .expect("missing RPC failure in log");
         assert!(after.contains("backup sync finished (exit=0) for cloud/second"));
+        assert!(after.contains("pruned 19980101-000000"));
         fs::write(
             root.join("mynas.conf"),
             settings.replace("LOG_ENABLED=true", "LOG_ENABLED=false"),

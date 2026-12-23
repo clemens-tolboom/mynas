@@ -38,9 +38,13 @@ pub fn run(root: &Path) -> Result<ExitCode> {
                 origin,
                 current,
                 backup_dir,
+                pruned,
             }) => {
                 println!("ok: {origin} -> {current}");
                 println!("changed files -> {backup_dir}");
+                for name in pruned {
+                    println!("pruned: {} {name}", report.name);
+                }
             }
             Ok(Outcome::Versions(names)) => {
                 if names.is_empty() {

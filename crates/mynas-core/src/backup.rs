@@ -1,11 +1,20 @@
 //! Synchronous librclone operations. Each request carries its own filters and backup directory.
 use crate::Rclone;
+use crate::config::Config;
 use crate::plan::{SyncPlan, resolve_path};
 use crate::sources::{Origin, Source};
-use serde_json::json;
+use jiff::{Timestamp, tz::TimeZone};
+use serde_json::{Value, json};
 use std::path::{Component, Path};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn listing(response: &Value) -> Result<&[Value]> {
+    response["list"]
+        .as_array()
+        .map(Vec::as_slice)
+        .ok_or_else(|| "operations/list returned no list".into())
+}
 
 impl Rclone {
     /// Mirror one source, moving replaced and deleted files into this plan's version.
@@ -53,11 +62,11 @@ impl Rclone {
                 "opt":{"dirsOnly":true,"noModTime":true,"noMimeType":true}
             }),
         )?;
-        let entries = response["list"]
-            .as_array()
-            .ok_or("operations/list returned no list")?;
         let mut names = Vec::new();
-        for entry in entries {
+        for entry in listing(&response)? {
+            if entry["IsDir"] != true {
+                return Err("expected only version directories".into());
+            }
             let name = entry["Name"]
                 .as_str()
                 .ok_or("version directory has no name")?;
@@ -67,6 +76,54 @@ impl Rclone {
         }
         names.sort();
         Ok(names)
+    }
+
+    /// Called only after a successful sync. Record each removal immediately
+    /// so a later RPC failure cannot hide partial progress from the log.
+    pub(crate) fn prune(
+        &mut self,
+        source: &Source,
+        cfg: &Config,
+        mut record: impl FnMut(&str) -> Result<()>,
+    ) -> Result<Vec<String>> {
+        let names = self.list_versions(source)?;
+        let now = Timestamp::now()
+            .to_zoned(TimeZone::try_system()?)
+            .datetime();
+        let plan = cfg.prune_plan(&names, now);
+        let mut removed = Vec::new();
+        for name in plan.expired {
+            self.rpc(
+                "operations/purge",
+                &json!({
+                    "fs": source.destination, "remote": format!("versions/{name}")
+                }),
+            )?;
+            record(name)?;
+            removed.push(name.to_owned());
+        }
+        for name in plan.check_empty {
+            let remote = format!("versions/{name}");
+            let response = self.rpc(
+                "operations/list",
+                &json!({
+                    "fs": source.destination, "remote": remote,
+                    "opt": {"noModTime": true, "noMimeType": true}
+                }),
+            )?;
+            if listing(&response)?.is_empty() {
+                // A concurrent write between list and rmdir must never be purged.
+                self.rpc(
+                    "operations/rmdir",
+                    &json!({
+                        "fs": source.destination, "remote": remote
+                    }),
+                )?;
+                record(name)?;
+                removed.push(name.to_owned());
+            }
+        }
+        Ok(removed)
     }
 
     /// Return the mirror first, then matching version directories oldest first.
@@ -114,4 +171,22 @@ fn search_path(source: &Source, path: &Path) -> Result<String> {
         return Err("give a path inside the source".into());
     }
     Ok(parts.join("/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_valid_empty_listing_allows_cleanup() {
+        for response in [json!({}), json!({"list":null}), json!({"list":{}})] {
+            assert!(listing(&response).is_err());
+        }
+        assert!(listing(&json!({"list":[]})).unwrap().is_empty());
+        assert!(
+            !listing(&json!({"list":[{"IsDir":true}]}))
+                .unwrap()
+                .is_empty()
+        );
+    }
 }

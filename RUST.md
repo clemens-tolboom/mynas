@@ -4,8 +4,8 @@
 - Use `./scratch/rust/` for rust experiments and temporary test data.
 
 **Status** — Python remains the default CLI. The regular Rust CLI checks
-settings and previews backups. The Rust core also runs real syncs in the
-isolated test suite. Pruning is still pending.
+settings and previews backups. The isolated test suite runs real syncs
+and pruning through the Rust core on temporary local storage.
 
 ## Try the local commands
 
@@ -139,19 +139,37 @@ the NAS and family account to local folders. No credentials are needed.
   saved file contents after replacement and deletion, and an unchanged rerun.
 - The [test CLI](crates/mynas-cli/tests/isolated/main.rs) lists versions,
   searches history, and checks append-only outcome logging and disabled logging.
-  It blocks the first destination with a file, verifies exit code 1, and
-  checks that the next source reached its mirror. The regular Rust CLI
-  continues to reject execution requests.
+  It blocks the first destination with a file and verifies exit code 1.
+  With zero versions configured, the failed source keeps its history
+  and the next source syncs and removes its dated versions.
 
 `check-isolated` also requires the rclone executable for the Python step.
 It runs the two integration tests with an extra [Python round trip](fixtures/interop.py).
 Python reads Rust history, updates the shared mirror and saves a version
 with a fixed test stamp. Rust finds that version, updates the mirror and
-checks the preserved bytes. Neither implementation prunes in this test.
+checks the preserved bytes before testing retention.
 The tests remove their own temporary directories.
 
 Both checks passed on Apple silicon macOS with librclone v1.76.1.
 Linux verification remains open.
+
+## How pruning works
+
+After each successful sync, the core runner lists that source's `versions/`
+directories. Only valid local timestamps in `YYYYMMDD-HHMMSS` format qualify.
+The [planner](crates/mynas-core/src/retention.rs) applies both limits to the
+same listing, oldest first. A version expires if it is strictly older than
+`NAS_PRUNE_AGE` or outside the newest `NAS_PRUNE_COUNT` versions.
+**A count of zero removes every dated version**, including one just created.
+
+The runner purges expired directories and checks the rest for emptiness,
+even when both limits are unset. It uses `operations/rmdir` for empty
+directories. A failed listing stops pruning for that source. The regular
+Rust CLI still only previews sync commands and never runs pruning.
+
+Run `pixi run check-parity` and `pixi run check-rust` to check Python and
+Rust against the same [fixed retention cases](fixtures/retention.json).
+Run `pixi run check-isolated` to verify actual removals in disposable storage.
 
 ## Development workflow
 

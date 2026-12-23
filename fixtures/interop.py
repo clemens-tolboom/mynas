@@ -32,7 +32,7 @@ def main():
     if cloud.origin != "family:" or cloud.destination != "nas:homes/bob/backups/cloud/second":
         raise RuntimeError("unexpected test source or destination")
     (root / "family/keep.tmp").write_text("Python update")
-    # Use the normal Python sync builder. Pruning is outside this milestone.
+    # Keep this version for the Rust history and retention checks.
     backup.run(backup.sync_command(cloud, "20000101-000000"))
     old = root / "nas/homes/bob/backups/cloud/second/versions/20000101-000000/keep.tmp"
     assert old.read_text() == "public"
