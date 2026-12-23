@@ -25,6 +25,18 @@ configuration, a private home and an empty directory as its search path.
 That process checks the version, lists a local file, calls a missing
 method and repeats the listing. The parent removes only its test directory.
 
+## Which versions am I using?
+
+After building the library, run `pixi run mynas-rs --version`.
+
+- [mynas-core](Cargo.toml) and [mynas-cli](../mynas-cli/Cargo.toml)
+  each set their own package version. Bump only the crate that changed.
+- The [Python CLI](../../pyproject.toml) keeps its own release version
+  during the Rust migration. `pixi run mynas` still runs Python.
+- [librclone.version](librclone.version) pins the rclone source tag.
+  The command asks the linked library for its version through `core/version`
+  and fails if it differs from the pin.
+
 ## Milestone results
 
 | Target | librclone | Result |

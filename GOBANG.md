@@ -87,9 +87,13 @@ and Go in a separate project environment called `librclone`. Python runs
 dependencies, then compiles them. You don't need a system-wide Go install.
 If you see `rattler` in a file path, that's the package cache Pixi uses.
 
-Inspect the result for the current pin, `v1.76.1`.
+Print the separate Rust CLI and core library versions along with the
+version reported by librclone. The command also shows the pin, the
+rclone release we chose to build. Then inspect the files for the
+current pin, `v1.76.1`.
 
 ```sh
+pixi run mynas-rs --version
 ls -lh scratch/rust/v1.76.1/darwin-arm64/
 ```
 
