@@ -144,7 +144,7 @@ Proposed Pixi tasks during the transition include the following.
 ## Ready to switch?
 
 - [ ] Existing [device and cloud settings](MULTI_DEVICE_CONFIG.md) work
-      without conversion, including legacy file pairs.
+      with `config.conf` and `excludes.txt` work without conversion.
 - [ ] Both CLIs agree on backup plans, history search, retention, failure
       handling and exit codes for the shared scenarios.
 - [ ] An isolated backup can be updated by Rust and then by Python using

@@ -48,11 +48,7 @@ def _remote(values: dict[str, str], key: str) -> str:
 
 
 def _source_files(folder: Path) -> tuple[Path, Path]:
-    path, excludes = folder / "config.conf", folder / "excludes.txt"
-    # Read older installations as a pair without mixing the two naming schemes.
-    if not path.exists() and not excludes.exists() and (folder / "config").is_file():
-        return folder / "config", folder / "excludes"
-    return path, excludes
+    return folder / "config.conf", folder / "excludes.txt"
 
 
 def _source_folders(config: Config):

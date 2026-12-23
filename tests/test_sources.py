@@ -53,13 +53,12 @@ def test_preview_routes_each_source(settings, capsys, monkeypatch):
         assert cmd[cmd.index("--exclude-from") + 1] == str(settings.parent / name / "excludes.txt")
 
 
-def test_legacy_pair_is_read_without_renaming(settings):
+def test_source_requires_current_filenames(settings):
     folder = settings.parent / ORDER[0]
     (folder / "config.conf").rename(folder / "config")
     (folder / "excludes.txt").rename(folder / "excludes")
-    source = load_source(config.load(settings), ORDER[0])
-    source.check_inputs()
-    assert source.excludes == folder / "excludes"
+    with pytest.raises(FileNotFoundError, match="config.conf"):
+        load_source(config.load(settings), ORDER[0])
     assert set(folder.iterdir()) == {folder / "config", folder / "excludes"}
 
 
@@ -152,14 +151,14 @@ def test_list_recognizes_only_complete_inactive_pairs(settings, capsys):
     assert cli.main(["--config", str(settings), "list"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[1 + len(ORDER) :] == [
-        "  device/old (inactive)",
         "  cloud/disabled (inactive)",
         "warning device/mixed: missing excludes.txt",
+        "warning device/old: missing config.conf, excludes.txt",
         "warning cloud/missing: missing excludes.txt",
     ]
 
 
-def test_list_warns_on_typo_and_legacy_pair(settings, capsys):
+def test_list_warns_on_misnamed_files(settings, capsys):
     for name, files in {
         "cloud/onedrive": ("config.conf", "_excludes.txt"),
         "device/partial": ("config", "_excludes.txt"),
@@ -176,7 +175,7 @@ def test_list_warns_on_typo_and_legacy_pair(settings, capsys):
         "Backups",
         *(f"  {name}" for name in ORDER),
         "  cloud/disabled (inactive)",
-        "warning device/partial: missing excludes",
+        "warning device/partial: missing config.conf, excludes.txt",
         "warning cloud/onedrive: missing excludes.txt",
     ]
 

@@ -61,8 +61,7 @@ containing the selected `mynas.conf` is the base for all source lookups.
         └── excludes.txt
 ```
 
-Older installations can keep the pair `config` and `excludes`. When adopting
-the new names, rename both files together.
+Every source requires both `config.conf` and `excludes.txt`.
 
 ### Shared settings in `mynas.conf`
 

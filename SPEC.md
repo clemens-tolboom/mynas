@@ -44,8 +44,8 @@ Empty version folders are removed.
 
 - `mynas list` (and bare `mynas backup`) prints the IDs in `SOURCES` in run
   order under `Backups`. It appends `(inactive)` to other valid device and cloud
-  IDs with both `config.conf` and `excludes.txt` or the legacy pair `config` and
-  `excludes`. A valid folder containing files but missing either required file
+  IDs with both `config.conf` and `excludes.txt`.
+  A valid folder containing files but missing either required file
   produces a `warning` naming the missing file. Only these commands look for
   inactive IDs. They use local files only.
 - `mynas check` validates all listed configurations and excludes locally.
