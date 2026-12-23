@@ -9,6 +9,7 @@ pub struct Rclone(ffi::Session);
 #[derive(Debug)]
 pub enum Error {
     AlreadyInitialized,
+    InvalidConfigPath,
     InvalidMethod,
     Rpc {
         method: String,
@@ -29,6 +30,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::AlreadyInitialized => write!(f, "librclone was already initialized"),
+            Self::InvalidConfigPath => write!(f, "RCLONE_CONFIG must be valid UTF-8"),
             Self::InvalidMethod => write!(f, "RPC method contains a null byte"),
             Self::Rpc { method, status } => write!(f, "{method} failed (status {status})"),
             Self::MissingOutput { method, status } => {
@@ -53,9 +55,16 @@ impl std::error::Error for Error {
 impl Rclone {
     /// Only the first session can be created, even after it has been dropped.
     pub fn initialize() -> Result<Self, Error> {
-        ffi::Session::initialize()
+        let mut session = ffi::Session::initialize()
             .map(Self)
-            .ok_or(Error::AlreadyInitialized)
+            .ok_or(Error::AlreadyInitialized)?;
+        // librclone skips rclone's command-line flag setup. Apply the explicit
+        // config before the first remote lookup, including /dev/null in tests.
+        if let Some(path) = std::env::var_os("RCLONE_CONFIG") {
+            let path = path.to_str().ok_or(Error::InvalidConfigPath)?;
+            session.rpc("config/setpath", &serde_json::json!({"path": path}))?;
+        }
+        Ok(session)
     }
 
     /// Call a synchronous rclone method with JSON parameters.

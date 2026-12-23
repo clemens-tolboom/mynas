@@ -29,7 +29,8 @@ fn local_rpc() -> Result<(), Box<dyn std::error::Error>> {
     fs::create_dir(&dir)?;
     let run = || -> std::io::Result<_> {
         fs::create_dir(dir.join("rclone"))?;
-        let config = dir.join("rclone/rclone.conf");
+        fs::write(dir.join("rclone/rclone.conf"), b"[unused]\ntype = local\n")?;
+        let config = dir.join("selected.conf");
         fs::write(&config, b"")?;
         fs::create_dir(dir.join("bin"))?;
         fs::create_dir(dir.join("source"))?;
