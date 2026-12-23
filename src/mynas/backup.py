@@ -76,8 +76,12 @@ def run(command: list[str], verbosity: int = 0, log: TextIO | None = None) -> No
         result = subprocess.run(command, check=False)
     else:
         result = subprocess.run(command, capture_output=True, text=True)
-        if result.stderr and log is not None:
-            log.write(result.stderr)
+        if result.stderr and result.returncode == 0:
+            # At NOTICE the CLI reports failures below, but successful
+            # commands can also produce warnings that belong in both places.
+            sys.stderr.write(result.stderr)
+            if log is not None:
+                log.write(result.stderr)
     if result.returncode != 0:
         stderr = None if verbosity else result.stderr
         raise subprocess.CalledProcessError(result.returncode, command, stderr=stderr)
@@ -91,10 +95,10 @@ def _lsf(args: list[str], verbosity: int, log: TextIO | None) -> subprocess.Comp
         stderr=None if verbosity and log is None else subprocess.PIPE,
         text=True,
     )
-    if log is not None and result.stderr:
-        log.write(result.stderr)
-        if verbosity:
-            sys.stderr.write(result.stderr)
+    if result.stderr and (verbosity or result.returncode == 0):
+        sys.stderr.write(result.stderr)
+        if log is not None:
+            log.write(result.stderr)
     return result
 
 

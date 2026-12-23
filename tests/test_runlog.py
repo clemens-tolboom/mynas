@@ -107,6 +107,17 @@ def test_logged_failure_still_reaches_terminal(logged_config: Path, monkeypatch,
     assert "rclone failed with 5" in log
 
 
+def test_notice_reaches_terminal_and_log_without_verbose_flags(monkeypatch, capsys):
+    def notice(command, **kwargs):
+        return subprocess.CompletedProcess(command, 0, "", "NOTICE: warning\n")
+
+    monkeypatch.setattr(subprocess, "run", notice)
+    log = StringIO()
+    backup.run(["rclone", "sync", "source", "target"], log=log)
+    backup._lsf(["target"], 0, log)
+    assert log.getvalue() == capsys.readouterr().err == "NOTICE: warning\n" * 2
+
+
 def test_verbose_failure_streams_and_preserves_exit_code(capsys):
     log = StringIO()
     script = "import sys; print('connection failed', file=sys.stderr); sys.exit(5)"

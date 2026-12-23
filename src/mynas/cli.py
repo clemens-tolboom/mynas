@@ -87,7 +87,8 @@ def sync(source: Source, dry_run: bool, verbose: int, log: TextIO | None) -> Non
 
 
 def run_backup(args: argparse.Namespace, cfg: Config, log: TextIO | None) -> int:
-    verbose = sum(getattr(args, dest, 0) for dest in VERBOSE_DESTS) or cfg.log_verbosity
+    flags = sum(getattr(args, dest, 0) for dest in VERBOSE_DESTS)
+    verbose = min(flags, 2) if flags else cfg.log_verbosity
     action = args.backup_action or "sync"
     names = (args.source,) if hasattr(args, "source") else cfg.sources
     failures = []

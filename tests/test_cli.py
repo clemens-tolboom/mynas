@@ -207,6 +207,8 @@ def test_verbose_both_positions(tmp_path: Path, monkeypatch):
     assert seen["verbosity"] == 2
     cli.main(["--config", conf, "backup", "-vv", "list"])
     assert seen["verbosity"] == 2
+    cli.main(["--config", conf, "backup", "list", "-vvvv"])
+    assert seen["verbosity"] == 2
 
 
 def test_verbose_adds_rclone_flags(tmp_path: Path, capsys):
