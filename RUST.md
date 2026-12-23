@@ -58,9 +58,12 @@ pixi run mynas-rs backup list --source device/mac-mini
 pixi run mynas-rs backup search Documents/notes.txt --source device/mac-mini
 ```
 
-Rust reports the requested action with `-v` and per-source completion with
-`-vv`. Its log records outcomes and removals. Full rclone diagnostics in
-the user log remain a difference from Python.
+See [Watch a backup](README.md#watch-a-backup) for the shared verbosity
+levels. Rust sets librclone's `main.LogLevel` through `options/set` before
+processing sources. A [Go logging hook](crates/mynas-core/librclone/logging.go)
+filters raw RPC requests and replies, reports sync statistics every minute
+and at completion, and copies diagnostics to the open log when enabled.
+The hook uses Unix file descriptors on macOS and Linux.
 
 ## Migration goal
 
@@ -178,6 +181,8 @@ the NAS and family account to local folders. No credentials are needed.
   and the next source syncs and removes its dated versions.
 
 `check-isolated` also requires the rclone executable for the Python step.
+It runs the same [verbosity cases](crates/mynas-cli/tests/isolated/logging.rs)
+through both CLIs, checking terminal and file output on disposable backups.
 It runs the two integration tests with an extra [Python round trip](fixtures/interop.py).
 Python reads Rust history, updates the shared mirror and saves a version
 with a fixed test stamp. Rust finds that version, updates the mirror and

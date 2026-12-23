@@ -101,10 +101,13 @@ ls -lh scratch/rust/v1.76.1/darwin-arm64/
 | --- | --- |
 | `librclone.a` | Compiled rclone code and the Go runtime. Rust links it into the full CLI and the integration tests. |
 | `librclone.h` | A text file describing the C functions and the result they return. |
+| `logging.go` | A copy of the mynas logging hook compiled into this archive. |
 
-Keep both files. The build script reuses them when both exist.
-After clearing `scratch/` or changing the pinned version, run the build
-again. A Linux machine needs its own build. Check the
+Keep all three files. The build script reuses the archive when the hook
+matches [the source](crates/mynas-core/librclone/logging.go). Run
+`pixi run build-librclone` again after updating from an older build,
+changing the hook or pin, or clearing `scratch/`. A Linux machine needs
+its own build. Check the
 [test results](crates/mynas-core/README.md#milestone-results) for each platform.
 
 ### 4. Test the Rust side

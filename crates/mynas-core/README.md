@@ -13,7 +13,9 @@ pixi run check-rust
 The first command uses a separate Pixi environment with Go. It fetches
 the [rclone module](https://github.com/rclone/rclone/tree/v1.76.1/librclone)
 at the tag in `librclone.version`. It builds a static library and its C
-header under `scratch/rust/<version>/<os>-<arch>/`.
+header under `scratch/rust/<version>/<os>-<arch>/`. The archive includes
+[logging.go](librclone/logging.go). The builder keeps a copy alongside it
+to detect a stale build. Rerun `pixi run build-librclone` if the hook changes.
 
 Repeat the second command during Rust development. It uses the installed
 Rust toolchain and links the existing archive without invoking Go. After

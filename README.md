@@ -176,6 +176,22 @@ Fix the reported problem and retry that source with `--source`.
 
 ## Watch a backup
 
+Python and Rust use the same rclone verbosity levels. Set `LOG_VERBOSITY`
+in `mynas.conf` for routine backups, or override it for one run.
+
+| Setting | CLI override | What you'll see |
+|---|---|---|
+| `0` | — | NOTICE, warnings, errors and the backup result |
+| `1` | `-v` | INFO, including transfers and statistics |
+| `2` | `-vv` | DEBUG, including backend diagnostics and file paths |
+
+With `LOG_VERBOSITY=1`, no flag and `-v` give the same output level.
+`-vv`, `-v -v` and `-vvvv` all select DEBUG. Use DEBUG for troubleshooting
+and check the output for private information before sharing it.
+
+Diagnostics go to the terminal. `LOG_ENABLED=true` also saves them to
+`mynas.log`. A dry run only prints the proposed command.
+
 With logging enabled, `pixi run mynas check` shows the log path. On macOS, open a
 **second terminal** and follow the log while the backup runs.
 

@@ -71,8 +71,10 @@ The default file is `~/.config/mynas/mynas.conf`. Keys are uppercase.
 - `NAS_PRUNE_COUNT` (optional) limits the number of version folders per source.
 - `NAS_PRUNE_AGE` (optional) limits version age, e.g. `3yr`.
 - `LOG_ENABLED` (optional) accepts `true` or `false`. File logging defaults to off.
-- `LOG_VERBOSITY` (optional) accepts `0` (normal, the default), `1` (`-v`) or
-  `2` (`-vv`). Explicit command-line verbosity overrides this setting.
+- `LOG_VERBOSITY` (optional) accepts `0` (NOTICE, the default), `1` (INFO) or
+  `2` (DEBUG). Explicit flags override this setting. Count each `-v` or
+  `--verbose` across the command and cap the total at two. `-vv`, `-v -v`
+  and `-vvvv` all request DEBUG.
 
 The directory for each listed source contains `config.conf` and `excludes.txt`.
 Each `config.conf` sets `OWNER`, `NAS_ACCOUNT`, `NAS_REMOTE` and either
@@ -80,8 +82,11 @@ Each `config.conf` sets `OWNER`, `NAS_ACCOUNT`, `NAS_REMOTE` and either
 
 ## Backup logs
 
-When enabled, `backup`, `backup list` and `backup search` append their outcome
-and rclone diagnostics to the user log. Verbose output can include file names.
+Both CLIs apply the same level to rclone on all backends. Diagnostics go to
+stderr and results to stdout. When enabled, `backup`, `backup list` and
+`backup search` append their outcome and rclone diagnostics to the user log.
+Verbose output can include file names. An absent history directory and a
+search miss are expected outcomes. Other listing failures must surface.
 `mynas check` shows the log path. The local commands `list`, `check`,
 `backup` without `--source`/`--all`/`--dry-run`, and `backup --dry-run` leave
 the log untouched. Sync excludes
