@@ -3,8 +3,9 @@
 - Follow [pixi skills](skills/pixi.md) for tooling and project tasks.
 - Use `./scratch/rust/` for rust experiments and temporary test data.
 
-**Status** — Python remains the default CLI. Rust can inspect the local
-configuration and preview backups. Only Python can run a real backup.
+**Status** — Python remains the default CLI. The regular Rust CLI checks
+settings and previews backups. The Rust core also runs real syncs in the
+isolated test suite. Pruning is still pending.
 
 ## Try the local commands
 
@@ -119,6 +120,39 @@ Verify filters, version directories and failure handling on disposable
 local backups. Check library packaging on each target. The separate
 executable remains an option for desktops if embedding proves impractical.
 
+## Run the isolated backups
+
+After [building librclone](GOBANG.md), run these from the project root.
+
+```sh
+pixi run check-rust
+pixi run check-isolated
+```
+
+`check-rust` includes the in-process Rust tests. Each run creates private
+directories under `scratch/rust/`, clears the child environment and gives
+Rust an empty executable search path. The test rclone configuration maps
+the NAS and family account to local folders. No credentials are needed.
+
+- The [core test](crates/mynas-core/tests/librclone.rs) checks the mirror,
+  empty directories, template and device exclusions, the active log exclusion,
+  saved file contents after replacement and deletion, and an unchanged rerun.
+- The [test CLI](crates/mynas-cli/tests/isolated/main.rs) lists versions,
+  searches history, and checks append-only outcome logging and disabled logging.
+  It blocks the first destination with a file, verifies exit code 1, and
+  checks that the next source reached its mirror. The regular Rust CLI
+  continues to reject execution requests.
+
+`check-isolated` also requires the rclone executable for the Python step.
+It runs the two integration tests with an extra [Python round trip](fixtures/interop.py).
+Python reads Rust history, updates the shared mirror and saves a version
+with a fixed test stamp. Rust finds that version, updates the mirror and
+checks the preserved bytes. Neither implementation prunes in this test.
+The tests remove their own temporary directories.
+
+Both checks passed on Apple silicon macOS with librclone v1.76.1.
+Linux verification remains open.
+
 ## Development workflow
 
 Use Pixi from the repository root to provide the Python and Rust toolchains.
@@ -133,6 +167,7 @@ Proposed Pixi tasks during the transition include the following.
 | `mynas-rs` | Run the Rust CLI explicitly |
 | `check-python`, `check-rust` | Run each implementation's tests and lint checks |
 | `check-parity` | Compare behaviour on shared fixtures |
+| `check-isolated` | Exercise local transfers and Rust/Python history compatibility |
 | `check` | Currently runs Python checks. Run Rust and parity checks separately. |
 | `release` | Build versioned desktop packages |
 
@@ -168,11 +203,11 @@ Proposed Pixi tasks during the transition include the following.
 
 ## Ready to switch?
 
-- [ ] Existing [device and cloud settings](MULTI_DEVICE_CONFIG.md) work
-      with `config.conf` and `excludes.txt` work without conversion.
+- [ ] Existing [device and cloud settings](MULTI_DEVICE_CONFIG.md) with
+      `config.conf` and `excludes.txt` work without conversion.
 - [ ] Both CLIs agree on backup plans, history search, retention, failure
       handling and exit codes for the shared scenarios.
-- [ ] An isolated backup can be updated by Rust and then by Python using
+- [x] An isolated backup can be updated by Rust and then by Python using
       the same `current/` and `versions/<stamp>/` directories.
 - [ ] The packaged CLI runs from any directory with its documented dependencies.
       Upgrading or rolling back leaves user settings and credentials intact.

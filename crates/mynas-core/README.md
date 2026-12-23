@@ -23,7 +23,11 @@ the version, check the generated `librclone.h` against `src/ffi.rs`.
 The integration test starts a copy of the test binary with an empty
 configuration, a private home and an empty directory as its search path.
 That process checks the version, lists a local file, calls a missing
-method and repeats the listing. The parent removes only its test directory.
+method and repeats the listing. It then verifies a real local sync and
+the contents of the version history. The parent removes only its test directory.
+
+See [isolated backups](../../RUST.md#run-the-isolated-backups) for the
+multi-source failure test and the Rust/Python round trip.
 
 ## Which versions am I using?
 
