@@ -4,9 +4,11 @@ use crate::config::Config;
 use crate::plan::log_path;
 use crate::sources::Source;
 use jiff::{Timestamp, tz::TimeZone};
+use serde_json::json;
 use std::fmt;
 use std::fs::{DirBuilder, File};
 use std::io::Write;
+use std::os::fd::AsRawFd;
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -88,7 +90,33 @@ impl Rclone {
         action: Action<'_>,
         selected: Option<&str>,
     ) -> Result<Vec<Report>> {
-        let mut log = cfg.log_enabled.then(Log::open).transpose()?;
+        let log = cfg.log_enabled.then(Log::open).transpose()?;
+        let level = match cfg.log_verbosity {
+            0 => "NOTICE",
+            1 => "INFO",
+            _ => "DEBUG",
+        };
+        // The Go runtime guesses from argv before Rust has parsed the config.
+        // Set the effective level once, before any source or history operations.
+        self.rpc("options/set", &json!({"main": {"LogLevel": level}}))?;
+        let Some(log) = log else {
+            return self.run_sources(cfg, action, selected, None);
+        };
+        // The native handler duplicates this descriptor synchronously. Always
+        // detach it, even when writing a source's outcome failed.
+        self.rpc("mynas/log", &json!({"fd": log.file.as_raw_fd()}))?;
+        let reports = self.run_sources(cfg, action, selected, Some(log));
+        self.rpc("mynas/log", &json!({}))?;
+        reports
+    }
+
+    fn run_sources(
+        &mut self,
+        cfg: &Config,
+        action: Action<'_>,
+        selected: Option<&str>,
+        mut log: Option<Log>,
+    ) -> Result<Vec<Report>> {
         let mut reports = Vec::new();
         let names: Vec<_> = match selected {
             Some(name) => vec![name],

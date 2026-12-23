@@ -15,7 +15,14 @@ fn main() {
         .join(version)
         .join(host);
     let archive = dir.join("librclone.a");
-    assert!(archive.is_file(), "run `pixi run build-librclone` first");
+    let hook = dir.join("logging.go");
+    assert!(
+        archive.is_file()
+            && std::fs::read(&hook).is_ok_and(|src| src == include_bytes!("librclone/logging.go")),
+        "run `pixi run build-librclone` first"
+    );
+    println!("cargo::rerun-if-changed=librclone/logging.go");
+    println!("cargo::rerun-if-changed={}", hook.display());
     println!("cargo::rerun-if-changed=librclone.version");
     println!("cargo::rerun-if-changed={}", archive.display());
     println!("cargo::rustc-link-search=native={}", dir.display());

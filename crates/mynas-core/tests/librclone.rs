@@ -1,6 +1,7 @@
 use mynas_core::sources::{Origin, Source};
 use mynas_core::{Error, Rclone};
 use serde_json::json;
+use std::os::fd::AsRawFd;
 use std::path::Path;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -70,6 +71,14 @@ fn exercise_rpc() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(paths["config"], env::var("RCLONE_CONFIG")?);
 
     let params = json!({"fs": env::current_dir()?.join("source"), "remote": ""});
+    let log = fs::File::options()
+        .create_new(true)
+        .append(true)
+        .open("test.log")?;
+    rclone.rpc("options/set", &json!({"main": {"LogLevel": "DEBUG"}}))?;
+    rclone.rpc("mynas/log", &json!({"fd": log.as_raw_fd()}))?;
+    let token = json!({"token": "test-token-value"});
+    assert_eq!(rclone.rpc("rc/noop", &token)?, token);
     let first = rclone.rpc("operations/list", &params)?;
     assert_eq!(first["list"][0]["Path"], FILE);
     let error = rclone
@@ -79,7 +88,12 @@ fn exercise_rpc() -> Result<(), Box<dyn std::error::Error>> {
     assert!(!error.to_string().contains("test-token-value"));
     let second = rclone.rpc("operations/list", &params)?;
     assert_eq!(second["list"][0]["Path"], FILE);
+    rclone.rpc("mynas/log", &json!({}))?;
+    let recorded = fs::read_to_string("test.log")?;
+    assert!(recorded.contains("DEBUG"));
+    assert!(!recorded.contains("test-token-value"));
     exercise_mirror(&mut rclone)?;
+    assert_eq!(fs::read_to_string("test.log")?, recorded);
     drop(rclone);
     assert!(matches!(
         Rclone::initialize(),
