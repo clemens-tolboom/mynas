@@ -1,6 +1,7 @@
 # Pixi
 
 Run commands from the repository root. Check `[tasks]` in `pixi.toml` first.
+For Rust and librclone work, also follow [rust.md](rust.md).
 
 - Use `pixi run check` for routine verification. It runs lint and tests once.
 - For a focused check, use `pixi run lint`, `pixi run test`, or pass a test

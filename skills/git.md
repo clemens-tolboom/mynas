@@ -1,4 +1,6 @@
 - commit on every feature
+- when no version set start version on 0.1.0
+- increment the patch level
 - use bin/commit capable to commit based on ./scratch/files.json
 - ./scratch must be .gitignore
 - commit may have extension like .ts (bun/deno project) or .py (in python projects)
