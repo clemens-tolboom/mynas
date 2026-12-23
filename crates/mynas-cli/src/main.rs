@@ -1,24 +1,36 @@
+mod args;
+mod local;
+
+use args::{Command, HELP};
 use std::process::ExitCode;
 
-const HELP: &str = "Usage: mynas --version\n\nThe Rust CLI currently only reports versions.";
-
 fn main() -> ExitCode {
-    let mut args = std::env::args_os().skip(1);
-    let flag = args.next();
-    match (flag.as_deref().and_then(|s| s.to_str()), args.next()) {
-        (Some("--version" | "-V"), None) => {
+    let Ok(argv) = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.into_string())
+        .collect::<Result<Vec<_>, _>>()
+    else {
+        eprintln!("arguments must be valid UTF-8");
+        return ExitCode::from(2);
+    };
+    let args = match args::parse(argv.into_iter()) {
+        Ok(args) => args,
+        Err(msg) => {
+            eprintln!("{msg}");
+            return ExitCode::from(2);
+        }
+    };
+    match args.command {
+        Command::Version => {
             println!("mynas-cli {}", env!("CARGO_PKG_VERSION"));
             println!("mynas-core {}", mynas_core::VERSION);
             println!("librclone pin {}", mynas_core::LIBRCLONE_PIN);
             ExitCode::SUCCESS
         }
-        (Some("--help" | "-h"), None) => {
+        Command::Help => {
             println!("{HELP}");
             ExitCode::SUCCESS
         }
-        _ => {
-            eprintln!("{HELP}");
-            ExitCode::from(2)
-        }
+        command => local::run(command, args.config),
     }
 }
