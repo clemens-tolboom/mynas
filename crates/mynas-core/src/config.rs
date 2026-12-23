@@ -10,12 +10,14 @@ const TEMPLATE: &str = include_str!("../../../config/dist.mynas.conf");
 pub enum ConfigError {
     Invalid(String),
     Io(PathBuf, io::Error),
+    LocalTimeZone(jiff::Error),
 }
 
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Invalid(message) => f.write_str(message),
+            Self::LocalTimeZone(cause) => write!(f, "cannot determine local time zone: {cause}"),
             Self::Io(path, cause) => {
                 if let Some(errno) = cause.raw_os_error() {
                     let msg = cause.to_string();
@@ -39,6 +41,7 @@ impl std::error::Error for ConfigError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Io(_, error) => Some(error),
+            Self::LocalTimeZone(error) => Some(error),
             Self::Invalid(_) => None,
         }
     }

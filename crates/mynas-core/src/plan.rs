@@ -1,6 +1,7 @@
 //! Build preview arguments. This module never executes them or opens a log.
 use crate::config::{ConfigError::*, Result};
 use crate::sources::{Origin, Source};
+use jiff::{Timestamp, Zoned, tz::TimeZone};
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
@@ -35,8 +36,15 @@ fn resolve_log(path: &Path) -> Result<PathBuf> {
 }
 
 impl Source {
-    pub fn sync_plan(&self, stamp: &str, verbosity: u8, log: Option<&Path>) -> Result<Vec<String>> {
+    /// Choose a local version timestamp for this source when its plan is built.
+    pub fn sync_plan(&self, verbosity: u8, log: Option<&Path>) -> Result<Vec<String>> {
+        let zone = TimeZone::try_system().map_err(LocalTimeZone)?;
+        self.sync_plan_at(&Timestamp::now().to_zoned(zone), verbosity, log)
+    }
+
+    fn sync_plan_at(&self, now: &Zoned, verbosity: u8, log: Option<&Path>) -> Result<Vec<String>> {
         self.check_inputs()?;
+        let stamp = now.strftime("%Y%m%d-%H%M%S");
         let mut args = vec![
             "rclone".into(),
             "sync".into(),
@@ -65,6 +73,30 @@ impl Source {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn version_directory_uses_local_date_and_daylight_saving_time() {
+        let source = Source {
+            owner: "alice".into(),
+            origin: Origin::Cloud("alice:".into()),
+            destination: "nas:homes/alice/backups/cloud/drive".into(),
+            excludes: vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")],
+        };
+        let zone = TimeZone::get("Europe/Amsterdam").unwrap();
+        for (utc, expected) in [
+            ("2025-12-31T23:04:05Z", "20260101-000405"),
+            ("2026-03-29T00:59:59Z", "20260329-015959"),
+            ("2026-03-29T01:00:00Z", "20260329-030000"),
+        ] {
+            let now = utc.parse::<Timestamp>().unwrap().to_zoned(zone.clone());
+            let args = source.sync_plan_at(&now, 0, None).unwrap();
+            assert_eq!(
+                args[5],
+                format!("{}/versions/{expected}", source.destination)
+            );
+        }
+    }
+
     #[test]
     fn fixed_clock_and_missing_log_directory() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -75,7 +107,8 @@ mod tests {
             excludes: vec![root.join("Cargo.toml")],
         };
         let log = root.join("missing/logs/mynas.log");
-        let args = source.sync_plan("20261223-123456", 3, Some(&log)).unwrap();
+        let now = "2026-12-23T12:34:56Z[UTC]".parse().unwrap();
+        let args = source.sync_plan_at(&now, 3, Some(&log)).unwrap();
         assert_eq!(
             args[5],
             "nas:homes/alice/backups/device/mac/versions/20261223-123456"

@@ -18,8 +18,9 @@ pixi run mynas-rs backup --dry-run
 pixi run mynas-rs --config config/dist.mynas.conf backup --dry-run --source device/mac-mini
 ```
 
-Bare `backup` lists IDs. The Rust CLI uses [Jiff](https://docs.rs/jiff/)
-to format local time as `YYYYMMDD-HHMMSS`, matching Python's version folders.
+Bare `backup` lists IDs. For each source, `mynas-core` reads the local clock
+and uses [Jiff](https://docs.rs/jiff/) to format the version folder name
+as `YYYYMMDD-HHMMSS`, matching Python.
 If the system time zone cannot be determined, the preview reports an error.
 The CLI prints shell-quoted commands and leaves logs and the NAS untouched.
 Pasting the printed commands into a shell would run real syncs.
@@ -42,8 +43,8 @@ preserves files that a sync replaces or deletes.
 
 mynas decides which sources to run, where each owner's files go, which
 exclusions apply and how long to keep older versions. A configurator could
-prepare those settings. A runner is still needed to choose a timestamp for
-each sync, check its result and prune only after success.
+prepare those settings. The core chooses the timestamp for each sync.
+The runner checks the result and prunes only after success.
 
 **The NAS is passive storage.** Each device manages the history of the
 sources it runs. Assign each cloud source to one machine at a time. Two
