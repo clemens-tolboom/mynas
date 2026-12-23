@@ -1,0 +1,162 @@
+# Moving mynas to Rust
+
+- Follow [pixi skills](skills/pixi.md) for tooling and project tasks.
+- Use `./scratch/rust/` for rust experiments and temporary test data.
+
+**Status** — Proposed migration. Python remains the working CLI.
+
+Build a shared Rust library and a small CLI in this repository. The goal is
+to install a versioned `mynas` executable on each desktop without cloning the
+repository into `~/lib/mynas/` or installing Python and Pixi there. Existing
+configuration and NAS history should work unchanged.
+
+## What belongs in mynas?
+
+rclone handles connections, credentials, transfers, filters and verification.
+Its [backup directory option](https://rclone.org/docs/#backup-dir-string)
+preserves files that a sync replaces or deletes.
+
+mynas decides which sources to run, where each owner's files go, which
+exclusions apply and how long to keep older versions. A configurator could
+prepare those settings. A runner is still needed to choose a timestamp for
+each sync, check its result and prune only after success.
+
+**The NAS is passive storage.** Each device manages the history of the
+sources it runs. Assign each cloud source to one machine at a time. Two
+clients writing to the same destination could interfere with each other.
+
+Rust makes desktop distribution simpler and lets a future Android app reuse
+the backup rules. The cost is maintaining builds for each target and an
+Android integration. Expect transfer speed to depend mostly on rclone,
+the network and storage.
+
+## One repository, two Rust crates
+
+Keep the specification, fixtures and release history together. Leave the
+Python files in place while both implementations are in use.
+
+| Path | Purpose |
+| --- | --- |
+| `pixi.toml`, `pixi.lock` | Development tools and project tasks |
+| `Cargo.toml`, `Cargo.lock` | Root [Cargo workspace](https://doc.rust-lang.org/cargo/reference/workspaces.html) and shared Rust dependency versions |
+| `crates/mynas-core/` | Configuration, validation, backup plans, execution, retention and history search |
+| `crates/mynas-cli/` | Arguments, terminal output and exit codes |
+| `src/mynas/`, `tests/` | Working Python implementation and its tests |
+| `config/` | Existing examples and OS exclusion templates |
+| `fixtures/` | Shared test inputs and expected results |
+| `./scratch/rust/` | Ignored local experiments, librclone builds and disposable test data |
+| `android/` | Future app, storage permissions and native bindings |
+
+Keep planning separate from execution inside `mynas-core`. Given a source,
+its settings and a time, the library should be able to describe a sync
+without running it. Given a version listing, it should be able to identify
+what would be pruned without deleting anything.
+
+## First milestone — call librclone from mynas-core
+
+Test the [librclone C interface](https://github.com/rclone/rclone/blob/master/librclone/README.md)
+on a development machine before porting the CLI. The interface is experimental.
+Pin the library version and use the matching C declarations. A source
+build needs Go and a compatible C compiler.
+
+### Integration test
+
+Keep the test in `crates/mynas-core/tests/`. Create a fresh directory under
+`./scratch/rust/` for each run. The test should work from an empty scratch
+directory and clean up only its own files.
+
+1. Use an empty rclone configuration and create a known local file.
+   Keep the rclone executable off the test process's search path.
+   Run in process without an HTTP server, credentials, network or NAS.
+2. Call `core/version` through `RcloneRPC` and verify the pinned version.
+3. Call `operations/list` and check that the known file appears.
+4. Call an unknown method and verify that Rust returns an error.
+   Repeat the listing to confirm the same process can recover.
+
+Record the library version, target and result. The milestone passes on
+that target when all four steps succeed.
+
+### C binding rules
+
+- Keep raw pointers and `unsafe` in a private module. Document safety
+  assumptions and expose safe Rust functions returning `Result`.
+- Call `RcloneInitialize` once per process and `RcloneFinalize` after the
+  last call. Keep the library loaded until the process exits.
+- Encode [RPC parameters](https://rclone.org/rc/) as UTF-8 JSON. Copy each
+  non-null output into Rust-owned memory and free the original exactly
+  once with `RcloneFreeString`, including on error paths.
+- Check the status separately from JSON decoding. Report the method and
+  status without logging credentials or raw requests and responses.
+
+### Packaging decision
+
+Verify filters, version directories and failure handling on disposable
+local backups. Check library packaging on each target. The separate
+executable remains an option for desktops if embedding proves impractical.
+
+## Development workflow
+
+Use Pixi from the repository root to provide the Python and Rust toolchains.
+Let Cargo build the crates, resolve Rust dependencies and run Rust tests.
+Commit both lockfiles and regenerate each with its own package manager.
+
+Proposed Pixi tasks during the transition include the following.
+
+| Task | Purpose |
+| --- | --- |
+| `mynas` | Keep running Python until the switch |
+| `mynas-rs` | Run the Rust CLI explicitly |
+| `check-python`, `check-rust` | Run each implementation's tests and lint checks |
+| `check-parity` | Compare behaviour on shared fixtures |
+| `check` | Run all three checks |
+| `release` | Build versioned desktop packages |
+
+## Migration order
+
+1. **Prove the binding.** Set up the Cargo workspace, `mynas-core` and
+   the Pixi tasks needed for the first milestone. Record results separately
+   for Apple silicon macOS and x86-64 Linux.
+2. **Capture current behaviour.** Use [SPEC.md](SPEC.md) and the Python
+   tests to define fixtures for local devices, family cloud accounts,
+   missing exclusions and invalid settings. Resolve any disagreement
+   between the spec and Python before encoding the expected result.
+3. **Port the local commands.** Add `mynas-cli` and implement configuration
+   loading, source discovery, validation and dry runs. Compare source order,
+   destination paths, exclusions and backup plans with a fixed clock. Bare
+   `backup` must only list sources. Dry runs must leave logs and NAS untouched.
+4. **Run isolated backups.** Use temporary local storage and a test rclone
+   configuration. Verify the mirror, changed and deleted files, logging,
+   version listing and search. Simulate a failed sync and confirm later
+   sources still run and the CLI reports failure.
+5. **Port pruning last.** Compare deletion plans before enabling deletion
+   in tests. Cover age and count limits, zero retained versions, empty
+   folders and unrelated directory names. A failed sync must never trigger
+   pruning for that source.
+6. **Test a desktop release.** Install outside the checkout on a clean
+   machine. Include the validation template and provide OS exclusions
+   without overwriting local edits. Test upgrades and rollback. Add Windows
+   builds and verify Windows paths before advertising support.
+7. **Switch the default.** Once the checks below pass, make `mynas` run
+   Rust. Keep the last working Python release available for rollback.
+   Retire the Python implementation after the rollout and retain the
+   shared fixtures as regression tests.
+
+## Ready to switch?
+
+- [ ] Existing [device and cloud settings](MULTI_DEVICE_CONFIG.md) work
+      without conversion, including legacy file pairs.
+- [ ] Both CLIs agree on backup plans, history search, retention, failure
+      handling and exit codes for the shared scenarios.
+- [ ] An isolated backup can be updated by Rust and then by Python using
+      the same `current/` and `versions/<stamp>/` directories.
+- [ ] The packaged CLI runs from any directory with its documented dependencies.
+      Upgrading or rolling back leaves user settings and credentials intact.
+
+## Android follow-up
+
+First test access to phone media and a transfer to an isolated destination.
+Repeat the core library test on Android before choosing how to package
+librclone. Keep storage permissions and app lifecycle handling in the app.
+
+For [media ingest](TANK.md), preserve the append-only rule. Copy and verify
+files in the tank. Never apply mirror sync or version pruning there.
