@@ -3,7 +3,29 @@
 - Follow [pixi skills](skills/pixi.md) for tooling and project tasks.
 - Use `./scratch/rust/` for rust experiments and temporary test data.
 
-**Status** — Proposed migration. Python remains the working CLI.
+**Status** — Python remains the default CLI. Rust can inspect the local
+configuration and preview backups. Only Python can run a real backup.
+
+## Try the local commands
+
+Run these from the checkout with Pixi and Rust installed. The default Rust
+build works without Go or a librclone archive.
+
+```sh
+pixi run mynas-rs check
+pixi run mynas-rs list
+pixi run mynas-rs backup --dry-run
+pixi run mynas-rs --config config/dist.mynas.conf backup --dry-run --source device/mac-mini
+```
+
+Bare `backup` lists IDs. Preview uses the host's `/bin/date` for local time.
+The CLI prints shell-quoted commands and leaves logs and the NAS untouched.
+Pasting the printed commands into a shell would run real syncs.
+
+Run `pixi run check-parity` to compare Python and Rust against the same
+temporary home directories. The tests compare exit codes and both output
+streams, normalize timestamps and verify that files stay unchanged.
+For the in-process library test, follow [GOBANG.md](GOBANG.md).
 
 Build a shared Rust library and a small CLI in this repository. The goal is
 to install a versioned `mynas` executable on each desktop without cloning the
@@ -108,7 +130,7 @@ Proposed Pixi tasks during the transition include the following.
 | `mynas-rs` | Run the Rust CLI explicitly |
 | `check-python`, `check-rust` | Run each implementation's tests and lint checks |
 | `check-parity` | Compare behaviour on shared fixtures |
-| `check` | Run all three checks |
+| `check` | Currently runs Python checks. Run Rust and parity checks separately. |
 | `release` | Build versioned desktop packages |
 
 ## Migration order

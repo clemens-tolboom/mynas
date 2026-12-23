@@ -27,6 +27,9 @@ would go. The second prints the rclone commands mynas would run. Neither
 connects to the NAS or lists which files would change. **Don't paste the
 printed commands back into your terminal.** They would start a real sync.
 
+The [Rust preview](RUST.md#try-the-local-commands) also supports local
+validation, listing and dry runs. Use `pixi run mynas-rs check` to try it.
+
 ## Set up your first backup
 
 This walkthrough backs up the contents of **Documents**. For a smaller

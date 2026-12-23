@@ -28,6 +28,7 @@ lint = "ruff check ."
 format = "ruff format ."
 test = "pytest -q"
 check-python = { depends-on = ["lint", "test"] }
+check-parity = "pytest -q fixtures"
 check-rust = { cmd = "cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features --locked && cargo test --workspace --all-features --locked", env = { RCLONE_CONFIG = "/dev/null" } }
 check = { depends-on = ["check-python"] }
 

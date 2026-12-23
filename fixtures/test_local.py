@@ -1,0 +1,228 @@
+"""Exercise both local CLIs on the same disposable config without rclone."""
+
+import json
+import re
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+STAMP = "20261223-123456"
+
+
+@pytest.fixture(scope="session")
+def rust_cli():
+    result = subprocess.run(
+        ["cargo", "build", "--locked", "-p", "mynas-cli", "--message-format=json"],
+        cwd=ROOT,
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    return next(
+        item["executable"]
+        for item in map(json.loads, result.stdout.splitlines())
+        if item.get("executable") and item["target"]["name"] == "mynas"
+    )
+
+
+@pytest.fixture
+def home():
+    scratch = ROOT / "scratch/rust"
+    scratch.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=scratch, prefix="family's files ") as tmp:
+        root = Path(tmp).resolve()
+        folder = root / "settings/mynas"
+        folder.mkdir(parents=True)
+        (folder / "mynas.conf").write_text(
+            "# Family\nNAS_HOME_PREFIX=homes/\nSOURCES=cloud/alice, device/mac,cloud/bob\n"
+            "NAS_PRUNE_COUNT=0\nNAS_PRUNE_AGE=6mo\nLOG_ENABLED=true\nLOG_VERBOSITY=2\n"
+        )
+        for name, owner, origin in [
+            ("cloud/alice", "alice", "SOURCE_REMOTE=alice-drive:"),
+            ("device/mac", "bob", "SOURCE_PATH=~\nEXCLUDE_TEMPLATE=macos"),
+            ("cloud/bob", "bob", "SOURCE_REMOTE=bob_drive:"),
+        ]:
+            profile = folder / name
+            profile.mkdir(parents=True)
+            (profile / "config.conf").write_text(
+                f"OWNER={owner}\nNAS_ACCOUNT={owner}\nNAS_REMOTE=nas-{owner}:\n{origin}\n"
+            )
+            (profile / "excludes.txt").write_text("*.tmp\n")
+        for file in (
+            "templates/macos/excludes.txt",
+            "device/spare/config.conf",
+            "device/spare/excludes.txt",
+            "cloud/partial/config.conf",
+            "cloud/hidden/.DS_Store",
+            "cloud/ignored name/config.conf",
+            "device/old/config",
+            "device/old/excludes",
+        ):
+            target = folder / file
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.touch()
+        yield root
+
+
+def snapshot(root):
+    return {p: p.read_bytes() if p.is_file() else None for p in root.rglob("*")}
+
+
+def compare(home, rust_cli, args, expected):
+    # The Python clock is fixed. Validate the Rust clock and compare the same second.
+    python = [
+        sys.executable,
+        "-c",
+        "from mynas import cli, backup; "
+        f"backup.stamp = lambda: '{STAMP}'; "
+        "raise SystemExit(cli.main())",
+    ]
+    env = {
+        "HOME": str(home),
+        "PATH": str(home / "empty"),
+        "XDG_CONFIG_HOME": str(home / "settings"),
+        "XDG_STATE_HOME": str(home / "state"),
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    before = snapshot(home)
+    results = []
+    for command in [python, [rust_cli]]:
+        result = subprocess.run(
+            [*command, *args], cwd=home, env=env, text=True, capture_output=True, timeout=15
+        )
+        assert snapshot(home) == before
+        assert result.returncode == expected, result
+        out = result.stdout
+        if "--dry-run" in args:
+            for stamp in re.findall(r"/versions/(\d{8}-\d{6})", out):
+                datetime.strptime(stamp, "%Y%m%d-%H%M%S")
+                out = out.replace("/versions/" + stamp, "/versions/" + STAMP)
+        results.append((out, result.stderr))
+    assert results[0] == results[1]
+    return results[0]
+
+
+@pytest.mark.parametrize(
+    "args,status",
+    [
+        (["list"], 0),
+        (["backup"], 0),
+        (["check"], 0),
+        (["--config", "settings/mynas/mynas.conf", "check"], 0),
+        (["backup", "--dry-run"], 0),
+        (["-v", "backup", "--dry-run", "--source", "device/mac"], 0),
+        (["backup", "--all", "--dry-run", "-vv"], 0),
+        (["backup", "--dry-run", "--source", "device/spare"], 2),
+        (["backup", "--dry-run", "--all", "--source", "device/mac"], 2),
+        (["--config", "missing", "check"], 1),
+        (["--config", "missing", "list"], 2),
+    ],
+)
+def test_family(home, rust_cli, args, status):
+    out, _ = compare(home, rust_cli, args, status)
+    if args in (["list"], ["backup"]):
+        assert out.splitlines() == [
+            "Backups",
+            "  cloud/alice",
+            "  device/mac",
+            "  cloud/bob",
+            "  device/spare (inactive)",
+            "warning device/old: missing config.conf, excludes.txt",
+            "warning cloud/partial: missing excludes.txt",
+        ]
+    if args == ["backup", "--dry-run"]:
+        assert out.count("rclone sync ") == 3
+        assert out.count("--exclude-from") == 4
+        assert out.count("--exclude /") == 1
+
+
+@pytest.mark.parametrize(
+    "contents,status",
+    [
+        ("NAS_HOME_PREFIX=homes\nSOURCES=cloud/alice\nLOG_ENABLED=", 0),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=device/mac,device/mac", 1),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=cloud/../alice", 1),
+        ("NAS_HOME_PREFIX=../homes\nSOURCES=device/mac", 1),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=device/mac\nLOG_VERBOSITY=3", 1),
+        ("SOURCES=cloud/alice\nSOURCES=device/mac", 1),
+        ("sources=cloud/alice", 1),
+        ("bad line", 1),
+        ("", 1),
+    ],
+)
+def test_main_settings(home, rust_cli, contents, status):
+    (home / "settings/mynas/mynas.conf").write_text(contents)
+    compare(home, rust_cli, ["check"], status)
+
+
+@pytest.mark.parametrize(
+    "file",
+    [
+        "device/mac/excludes.txt",
+        "templates/macos/excludes.txt",
+        "cloud/alice/config.conf",
+    ],
+)
+def test_missing_input(home, rust_cli, file):
+    (home / "settings/mynas" / file).unlink()
+    compare(home, rust_cli, ["check"], 1)
+    out, err = compare(home, rust_cli, ["backup", "--dry-run"], 2)
+    assert out.count("rclone sync ") == 2
+    assert "failed sources:" in err
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "NAS_ACCOUNT=../bad",
+        "NAS_REMOTE=nas:path",
+        "SOURCE_REMOTE=nas-alice:",
+        "OWNER=",
+        "EXCLUDE_TEMPLATE=macos",
+        "INVALID=value",
+    ],
+)
+def test_invalid_profile(home, rust_cli, setting):
+    path = home / "settings/mynas/cloud/alice/config.conf"
+    key = setting.split("=")[0]
+    lines = [s for s in path.read_text().splitlines() if not s.startswith(key + "=")]
+    path.write_text("\n".join([*lines, setting]))
+    compare(home, rust_cli, ["check"], 1)
+
+
+@pytest.mark.parametrize(
+    "setting",
+    ["SOURCE_PATH=relative", "SOURCE_PATH=~/absent", "EXCLUDE_TEMPLATE=../other"],
+)
+def test_invalid_device(home, rust_cli, setting):
+    path = home / "settings/mynas/device/mac/config.conf"
+    key = setting.split("=")[0]
+    lines = [s for s in path.read_text().splitlines() if not s.startswith(key + "=")]
+    path.write_text("\n".join([*lines, setting]))
+    compare(home, rust_cli, ["check"], 1)
+    compare(home, rust_cli, ["backup", "--dry-run", "--source=device/mac"], 2)
+
+
+def test_no_fallback_to_old_names(home, rust_cli):
+    folder = home / "settings/mynas/cloud/alice"
+    (folder / "config.conf").rename(folder / "config")
+    (folder / "excludes.txt").rename(folder / "excludes")
+    (home / "settings/mynas/device/mac/excludes.txt").unlink()
+    out, _ = compare(home, rust_cli, ["check"], 1)
+    assert "invalid cloud/alice" in out and "invalid device/mac" in out
+    out, err = compare(home, rust_cli, ["backup", "--dry-run"], 2)
+    assert out.startswith("rclone sync bob_drive:")
+    assert err.endswith("failed sources: cloud/alice, device/mac\n")
+
+
+def test_disabled_log_and_unset_defaults(home, rust_cli):
+    path = home / "settings/mynas/mynas.conf"
+    path.write_text("NAS_HOME_PREFIX=homes\nSOURCES=device/mac\n")
+    out, _ = compare(home, rust_cli, ["backup", "--dry-run"], 0)
+    assert "--exclude /" not in out
+    assert out.endswith("--create-empty-src-dirs\n")
