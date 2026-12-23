@@ -3,20 +3,20 @@
 - Follow [pixi skills](skills/pixi.md) for tooling and project tasks.
 - Use `./scratch/rust/` for rust experiments and temporary test data.
 
-**Status** — Python remains the default CLI. The regular Rust CLI checks
-settings and previews backups. The isolated test suite runs real syncs
-and pruning through the Rust core on temporary local storage.
+**Status** — Python remains the default CLI. `pixi run mynas-rs` now
+supports real backups, pruning, version listing and search. Desktop
+release testing is in progress.
 
 ## Try the local commands
 
-Run these from the checkout with Pixi and Rust installed. The default Rust
-build works without Go or a librclone archive.
+Run these from the checkout with Pixi and Rust installed. The local-only
+task works without Go or a librclone archive.
 
 ```sh
-pixi run mynas-rs check
-pixi run mynas-rs list
-pixi run mynas-rs backup --dry-run
-pixi run mynas-rs --config config/dist.mynas.conf backup --dry-run --source device/mac-mini
+pixi run mynas-rs-local check
+pixi run mynas-rs-local list
+pixi run mynas-rs-local backup --dry-run
+pixi run mynas-rs-local --config config/dist.mynas.conf backup --dry-run --source device/mac-mini
 ```
 
 Bare `backup` lists IDs. For each source, `mynas-core` reads the local clock
@@ -29,7 +29,40 @@ Pasting the printed commands into a shell would run real syncs.
 Run `pixi run check-parity` to compare Python and Rust against the same
 temporary home directories. The tests compare exit codes and both output
 streams, normalize timestamps and verify that files stay unchanged.
-For the in-process library test, follow [GOBANG.md](GOBANG.md).
+
+## Run a Rust backup
+
+[Build librclone once](GOBANG.md), then use `mynas-rs` for the full CLI.
+It supports the same local commands. `--config` selects the mynas file.
+Remotes come from the usual rclone configuration or the file named by
+`RCLONE_CONFIG`. Replace `device/mac-mini` with an ID from your own list.
+
+```sh
+pixi run mynas-rs check
+pixi run mynas-rs backup --dry-run --source device/mac-mini
+```
+
+**The following sync changes the mirror and prunes history.** Check the
+destination and retention settings first. Use `backup --all` to run every
+configured source in order, or select one as shown here.
+
+```sh
+pixi run mynas-rs backup --source device/mac-mini
+```
+
+To inspect history without syncing, run either command below. Omit
+`--source` to inspect all configured sources.
+
+```sh
+pixi run mynas-rs backup list --source device/mac-mini
+pixi run mynas-rs backup search Documents/notes.txt --source device/mac-mini
+```
+
+Rust reports the requested action with `-v` and per-source completion with
+`-vv`. Its log records outcomes and removals. Full rclone diagnostics in
+the user log remain a difference from Python.
+
+## Migration goal
 
 Build a shared Rust library and a small CLI in this repository. The goal is
 to install a versioned `mynas` executable on each desktop without cloning the
@@ -137,7 +170,8 @@ the NAS and family account to local folders. No credentials are needed.
 - The [core test](crates/mynas-core/tests/librclone.rs) checks the mirror,
   empty directories, template and device exclusions, the active log exclusion,
   saved file contents after replacement and deletion, and an unchanged rerun.
-- The [test CLI](crates/mynas-cli/tests/isolated/main.rs) lists versions,
+- The [isolated test](crates/mynas-cli/tests/isolated/main.rs) runs the
+  production CLI with a private `RCLONE_CONFIG`. It lists versions,
   searches history, and checks append-only outcome logging and disabled logging.
   It blocks the first destination with a file and verifies exit code 1.
   With zero versions configured, the failed source keeps its history
@@ -164,8 +198,8 @@ same listing, oldest first. A version expires if it is strictly older than
 
 The runner purges expired directories and checks the rest for emptiness,
 even when both limits are unset. It uses `operations/rmdir` for empty
-directories. A failed listing stops pruning for that source. The regular
-Rust CLI still only previews sync commands and never runs pruning.
+directories. A failed listing stops pruning for that source. A dry run
+prints only the sync command and leaves history untouched.
 
 Run `pixi run check-parity` and `pixi run check-rust` to check Python and
 Rust against the same [fixed retention cases](fixtures/retention.json).
@@ -182,7 +216,8 @@ Proposed Pixi tasks during the transition include the following.
 | Task | Purpose |
 | --- | --- |
 | `mynas` | Keep running Python until the switch |
-| `mynas-rs` | Run the Rust CLI explicitly |
+| `mynas-rs` | Run the full Rust CLI with librclone |
+| `mynas-rs-local` | Check, list or preview without a native archive |
 | `check-python`, `check-rust` | Run each implementation's tests and lint checks |
 | `check-parity` | Compare behaviour on shared fixtures |
 | `check-isolated` | Exercise local transfers and Rust/Python history compatibility |
@@ -218,6 +253,14 @@ Proposed Pixi tasks during the transition include the following.
    Rust. Keep the last working Python release available for rollback.
    Retire the Python implementation after the rollout and retain the
    shared fixtures as regression tests.
+
+## Desktop release progress
+
+On Apple silicon macOS the optimized binary ran outside the checkout
+with a temporary home, an empty executable search path and default config
+locations. It validated settings, previewed a backup, synced twice and
+found the earlier file in history. This was a local test on the build
+machine. Clean-machine installation, upgrade and rollback remain open.
 
 ## Ready to switch?
 

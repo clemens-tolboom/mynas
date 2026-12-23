@@ -32,8 +32,9 @@ multi-source failure test and the Rust/Python round trip.
 ## Which versions am I using?
 
 Run `pixi run mynas-rs --version` for the two package versions and the
-library pin. The local CLI leaves the Go runtime out of the executable
-because it can create an rclone configuration directory during startup.
+library pin. Use `pixi run mynas-rs-local --version` without an archive.
+That build leaves out the Go runtime, which can create an rclone
+configuration directory during startup.
 
 - [mynas-core](Cargo.toml) and [mynas-cli](../mynas-cli/Cargo.toml)
   each set their own package version. Bump only the crate that changed.

@@ -99,7 +99,7 @@ ls -lh scratch/rust/v1.76.1/darwin-arm64/
 
 | File | What's inside |
 | --- | --- |
-| `librclone.a` | Compiled rclone code and the Go runtime. The linker includes this code in the Rust test executable. |
+| `librclone.a` | Compiled rclone code and the Go runtime. Rust links it into the full CLI and the integration tests. |
 | `librclone.h` | A text file describing the C functions and the result they return. |
 
 Keep both files. The build script reuses them when both exist.
@@ -130,7 +130,7 @@ account, rclone executable or HTTP server is needed for this test.
 Build once
   rclone source (Go)
       |  go build -buildmode=c-archive, with cgo and Apple Clang
-      +-- librclone.a  -> linked into the Rust test executable
+      +-- librclone.a  -> linked into the full Rust CLI and tests
       +-- librclone.h  -> reference for the declarations in ffi.rs
 
 During the test, inside one process
