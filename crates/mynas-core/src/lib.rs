@@ -5,6 +5,8 @@
 #[allow(unsafe_code)]
 mod ffi;
 
+pub mod config;
+
 use serde_json::Value;
 use std::ffi::CString;
 use std::fmt;
