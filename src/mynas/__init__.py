@@ -1,3 +1,3 @@
 """mynas — backup tool around rclone."""
 
-__version__ = "0.1.16"
+__version__ = "0.1.17"

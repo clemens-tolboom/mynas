@@ -171,18 +171,17 @@ def test_verbosity_flags(local):
     assert backup.sync_command(local, "s", verbosity=2)[-1] == "-vv"
 
 
-def test_list_versions_passes_verbosity(monkeypatch):
+def test_list_versions_passes_verbosity(monkeypatch, capsys):
     seen = {}
 
     def fake_run(command, **kwargs):
         seen["command"] = command
-        seen["kwargs"] = kwargs
-        return fake_result(command, out="20261216-090000/\n")
+        return fake_result(command, out="20261216-090000/\n", err="listing diagnostics\n")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     backup.list_versions(SOURCE, verbosity=1)
     assert "-v" in seen["command"]
-    assert seen["kwargs"]["stderr"] is None
+    assert capsys.readouterr().err == "listing diagnostics\n"
 
 
 def test_run_streams_when_verbose(monkeypatch):

@@ -91,11 +91,12 @@ def _lsf(args: list[str], verbosity: int, log: TextIO | None) -> subprocess.Comp
     """Keep directory listings separate from rclone diagnostics."""
     result = subprocess.run(
         ["rclone", "lsf", *args, *rclone_flags(verbosity)],
-        stdout=subprocess.PIPE,
-        stderr=None if verbosity and log is None else subprocess.PIPE,
+        capture_output=True,
         text=True,
     )
-    if result.stderr and (verbosity or result.returncode == 0):
+    # Missing history and search misses are normal. Let callers classify
+    # nonzero exits before the CLI reports a failure with its diagnostics.
+    if result.stderr and result.returncode == 0:
         sys.stderr.write(result.stderr)
         if log is not None:
             log.write(result.stderr)
@@ -108,9 +109,7 @@ def list_versions(source: Source, verbosity: int = 0, log: TextIO | None = None)
     if result.returncode != 0:
         if result.returncode == 3 or "directory not found" in (result.stderr or "").lower():
             return []
-        raise subprocess.CalledProcessError(
-            result.returncode, result.args, stderr=None if verbosity else result.stderr
-        )
+        result.check_returncode()
     names = (line.strip().rstrip("/") for line in result.stdout.splitlines())
     return sorted(name for name in names if name)
 

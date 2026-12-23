@@ -137,6 +137,18 @@ def test_logged_list_does_not_hide_unrelated_errors(logged_config: Path, monkeyp
     assert "backup list failed" in runlog.log_path().read_text()
 
 
+def test_missing_history_is_not_a_logged_error(logged_config: Path, monkeypatch, capsys):
+    def missing(command, **kwargs):
+        return subprocess.CompletedProcess(command, 3, "", "ERROR: directory not found\n")
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    assert cli.main(["--config", str(logged_config), "backup", "list", "-vv"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "no versions\n"
+    assert not captured.err
+    assert "ERROR" not in runlog.log_path().read_text()
+
+
 def test_disabled_logging_keeps_configured_verbosity(logged_config: Path, monkeypatch):
     text = logged_config.read_text().replace("LOG_ENABLED=true", "LOG_ENABLED=false")
     logged_config.write_text(text)
