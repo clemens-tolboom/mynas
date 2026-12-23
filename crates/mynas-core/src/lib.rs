@@ -9,6 +9,12 @@ use serde_json::Value;
 use std::ffi::CString;
 use std::fmt;
 
+/// Version of this library, independent of the calling application.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Upstream release selected for the native build.
+pub const LIBRCLONE_PIN: &str = include_str!("../librclone.version").trim_ascii();
+
 /// One process-wide librclone session. Drop it after the last RPC.
 pub struct Rclone(ffi::Session);
 

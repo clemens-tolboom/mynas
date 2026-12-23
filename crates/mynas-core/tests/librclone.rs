@@ -59,7 +59,7 @@ fn local_rpc() -> Result<(), Box<dyn std::error::Error>> {
 fn exercise_rpc() -> Result<(), Box<dyn std::error::Error>> {
     let mut rclone = Rclone::initialize()?;
     let info = rclone.rpc("core/version", &json!({}))?;
-    assert_eq!(info["version"], include_str!("../librclone.version").trim());
+    assert_eq!(info["version"], mynas_core::LIBRCLONE_PIN);
     let paths = rclone.rpc("config/paths", &json!({}))?;
     assert_eq!(paths["config"], env::var("RCLONE_CONFIG")?);
 
