@@ -17,6 +17,7 @@ pub use rclone::{Error, Rclone};
 
 pub mod config;
 pub mod plan;
+pub mod retention;
 pub mod sources;
 
 /// Version of this library, independent of the calling application.
