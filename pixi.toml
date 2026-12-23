@@ -3,7 +3,7 @@ authors = ["Clemens Tolboom <clemens@build2be.com>"]
 channels = ["conda-forge"]
 name = "mynas"
 platforms = ["osx-arm64", "linux-64"]
-version = "0.1.13"
+version = "0.1.14"
 
 [dependencies]
 python = "3.15.*"

@@ -1,5 +1,7 @@
 # Testing the librclone binding
 
+For a first build on Apple silicon, follow the [Mac toolchain guide](../../GOBANG.md).
+
 Run these commands from the repository root with Rust, Clippy, rustfmt and
 a host C compiler installed.
 
