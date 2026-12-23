@@ -1,6 +1,6 @@
 [package]
 name = "mynas-cli"
-version = "0.1.4"
+version = "0.1.5"
 edition.workspace = true
 
 [[bin]]
@@ -19,3 +19,9 @@ required-features = ["librclone"]
 
 [dev-dependencies]
 serde_json.workspace = true
+
+[[test]]
+name = "isolated"
+path = "tests/isolated/main.rs"
+harness = false
+required-features = ["librclone"]
