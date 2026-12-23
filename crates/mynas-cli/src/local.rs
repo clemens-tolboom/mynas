@@ -1,4 +1,5 @@
 use crate::args::Command;
+use jiff::{Timestamp, tz::TimeZone};
 use mynas_core::config::{Config, ConfigError, Settings, default_path};
 use mynas_core::plan::log_path;
 use std::io;
@@ -150,15 +151,12 @@ fn preview(cfg: &Config, selection: Option<&str>, verbosity: u8) -> ExitCode {
 fn plan(cfg: &Config, id: &str, level: u8) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let source = cfg.source(id)?;
     let log = cfg.log_enabled.then(log_path).transpose()?;
-    // Use the host local clock, matching Python's datetime.now() on macOS and Linux.
-    let output = std::process::Command::new("/bin/date")
-        .arg("+%Y%m%d-%H%M%S")
-        .output()?;
-    if !output.status.success() {
-        return Err(format!("date failed: {}", output.status).into());
-    }
-    let stamp = std::str::from_utf8(&output.stdout)?.trim();
-    Ok(source.sync_plan(stamp, level, log.as_deref())?)
+    let stamp = version_stamp(Timestamp::now(), TimeZone::try_system()?);
+    Ok(source.sync_plan(&stamp, level, log.as_deref())?)
+}
+
+fn version_stamp(now: Timestamp, zone: TimeZone) -> String {
+    now.to_zoned(zone).strftime("%Y%m%d-%H%M%S").to_string()
 }
 
 // Display arguments like Python's shlex.join. No shell is invoked.
@@ -171,5 +169,22 @@ fn quote(value: &str) -> String {
         value.to_owned()
     } else {
         format!("'{}'", value.replace('\'', "'\"'\"'"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_stamp_uses_local_date_and_daylight_saving_time() {
+        let zone = TimeZone::get("Europe/Amsterdam").unwrap();
+        for (utc, expected) in [
+            ("2025-12-31T23:04:05Z", "20260101-000405"),
+            ("2026-03-29T00:59:59Z", "20260329-015959"),
+            ("2026-03-29T01:00:00Z", "20260329-030000"),
+        ] {
+            assert_eq!(version_stamp(utc.parse().unwrap(), zone.clone()), expected);
+        }
     }
 }

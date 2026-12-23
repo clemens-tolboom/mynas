@@ -18,7 +18,9 @@ pixi run mynas-rs backup --dry-run
 pixi run mynas-rs --config config/dist.mynas.conf backup --dry-run --source device/mac-mini
 ```
 
-Bare `backup` lists IDs. Preview uses the host's `/bin/date` for local time.
+Bare `backup` lists IDs. The Rust CLI uses [Jiff](https://docs.rs/jiff/)
+to format local time as `YYYYMMDD-HHMMSS`, matching Python's version folders.
+If the system time zone cannot be determined, the preview reports an error.
 The CLI prints shell-quoted commands and leaves logs and the NAS untouched.
 Pasting the printed commands into a shell would run real syncs.
 
