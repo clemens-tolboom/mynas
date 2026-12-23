@@ -1,7 +1,14 @@
 [package]
 name = "mynas-core"
-version = "0.1.2"
+version = "0.1.3"
 edition.workspace = true
 
+[features]
+librclone = ["dep:serde_json"]
+
 [dependencies]
-serde_json.workspace = true
+serde_json = { workspace = true, optional = true }
+
+[[test]]
+name = "librclone"
+required-features = ["librclone"]

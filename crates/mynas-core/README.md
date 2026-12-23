@@ -27,15 +27,18 @@ method and repeats the listing. The parent removes only its test directory.
 
 ## Which versions am I using?
 
-After building the library, run `pixi run mynas-rs --version`.
+Run `pixi run mynas-rs --version` for the two package versions and the
+library pin. The local CLI leaves the Go runtime out of the executable
+because it can create an rclone configuration directory during startup.
 
 - [mynas-core](Cargo.toml) and [mynas-cli](../mynas-cli/Cargo.toml)
   each set their own package version. Bump only the crate that changed.
 - The [Python CLI](../../pyproject.toml) keeps its own release version
   during the Rust migration. `pixi run mynas` still runs Python.
 - [librclone.version](librclone.version) pins the rclone source tag.
-  The command asks the linked library for its version through `core/version`
-  and fails if it differs from the pin.
+  After building the library, `pixi run librclone-version` enables the
+  `librclone` Cargo feature in a separate program. It calls `core/version`
+  and fails if the linked version differs from the pin.
 
 ## Milestone results
 

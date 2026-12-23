@@ -23,12 +23,12 @@ build-librclone = "python bin/build_librclone.py"
 
 [feature.dev.tasks]
 mynas-rs = "cargo run --quiet --locked -p mynas-cli --"
-librclone-version = "cargo run --quiet --locked -p mynas-cli -- --version"
+librclone-version = { cmd = "cargo run --quiet --locked -p mynas-cli --features librclone --example librclone_version", env = { RCLONE_CONFIG = "/dev/null" } }
 lint = "ruff check ."
 format = "ruff format ."
 test = "pytest -q"
 check-python = { depends-on = ["lint", "test"] }
-check-rust = "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked && cargo test --workspace --locked"
+check-rust = { cmd = "cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features --locked && cargo test --workspace --all-features --locked", env = { RCLONE_CONFIG = "/dev/null" } }
 check = { depends-on = ["check-python"] }
 
 [environments]

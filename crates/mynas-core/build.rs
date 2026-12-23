@@ -1,6 +1,9 @@
 use std::path::Path;
 
 fn main() {
+    if std::env::var_os("CARGO_FEATURE_LIBRCLONE").is_none() {
+        return;
+    }
     let host = match std::env::var("TARGET").unwrap().as_str() {
         "aarch64-apple-darwin" => "darwin-arm64",
         "x86_64-unknown-linux-gnu" => "linux-amd64",
