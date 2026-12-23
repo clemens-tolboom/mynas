@@ -6,6 +6,8 @@
 mod ffi;
 
 pub mod config;
+pub mod plan;
+pub mod sources;
 
 use serde_json::Value;
 use std::ffi::CString;
