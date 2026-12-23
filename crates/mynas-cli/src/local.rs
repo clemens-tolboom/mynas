@@ -45,7 +45,7 @@ fn run_backup(
     verbosity: u8,
 ) -> ExitCode {
     if verbosity > 0 {
-        cfg.log_verbosity = verbosity.min(2);
+        cfg.log_verbosity = verbosity;
     }
     if cfg.log_verbosity > 0 {
         eprintln!(

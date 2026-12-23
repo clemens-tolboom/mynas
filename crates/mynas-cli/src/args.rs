@@ -10,6 +10,8 @@ pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
   backup (--all | --source ID)       Sync and prune after successful transfer
   backup list [--source ID]          List version folders
   backup search PATH [--source ID]   Find a path in current and versions
+  -v, --verbose                      INFO, repeat for DEBUG (-vv or -v -v)
+                                     Overrides LOG_VERBOSITY (0, 1 or 2)
   -V, --version                      Show CLI and core versions and librclone pin
   -h, --help                         Show this help
 
@@ -81,7 +83,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
                 if let Some(path) = arg.strip_prefix("--config=") {
                     config = Some(path.into());
                 } else if let Some(level) = verbose(&arg) {
-                    verbosity = verbosity.saturating_add(level);
+                    verbosity = (verbosity + level).min(2);
                 } else {
                     return Err(format!("unknown argument: {arg}"));
                 }
@@ -120,7 +122,7 @@ fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<
                     }
                     source = Some(id.to_owned());
                 } else if let Some(level) = verbose(&arg) {
-                    verbosity = verbosity.saturating_add(level);
+                    verbosity = (verbosity + level).min(2);
                 } else if subcommand.as_deref() == Some("search")
                     && path.is_none()
                     && !arg.starts_with('-')

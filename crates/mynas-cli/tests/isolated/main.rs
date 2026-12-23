@@ -1,5 +1,6 @@
 //! Real CLI exit codes in a child with private local aliases and no executable search path.
 mod cli;
+mod logging;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -18,6 +19,7 @@ fn main() -> Result<ExitCode> {
     fs::create_dir(&root)?;
     let fixture = Fixture(root);
     fixture.exercise()?;
+    logging::check(&fixture)?;
     drop(fixture);
     println!("isolated backup, history, pruning, log and failure recovery passed");
     Ok(ExitCode::SUCCESS)
@@ -46,7 +48,7 @@ impl Drop for Fixture {
 
 impl Fixture {
     fn python_round_trip(&self) -> Result<()> {
-        // Only this child needs the rclone executable. Use a fixed, distinct stamp
+        // Only Python needs the rclone executable. Use a fixed, distinct stamp
         // so the test never waits on or changes the host clock.
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/interop.py");
         let status = self
