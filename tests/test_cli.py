@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from mynas import backup, cli, config
+from mynas import __version__, backup, cli, config
 
 REQUIRED_CONF = """
 SOURCES=device/mac-mini
@@ -26,6 +26,16 @@ def write_conf(tmp_path: Path, text: str = CONF) -> Path:
     )
     (folder / "excludes.txt").write_text("*.tmp\n")
     return path
+
+
+@pytest.mark.parametrize("flag", ["--version", "-V"])
+def test_version_without_command_or_config(flag, tmp_path: Path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["--config", str(tmp_path / "missing.conf"), flag])
+    assert exit_info.value.code == 0
+    result = capsys.readouterr()
+    assert result.out == f"mynas {__version__}\n"
+    assert result.err == ""
 
 
 def test_list_keeps_run_order_and_marks_inactive(tmp_path: Path, capsys, monkeypatch):

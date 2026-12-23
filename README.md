@@ -160,6 +160,7 @@ Listing IDs uses only local settings.
 
 | I want to… | Command |
 | --- | --- |
+| Show the Python CLI version | `pixi run mynas --version` |
 | Show backup IDs | `pixi run mynas list` or `pixi run mynas backup` |
 | Check my settings | `pixi run mynas check` |
 | Preview the commands | `pixi run mynas backup --dry-run` |
