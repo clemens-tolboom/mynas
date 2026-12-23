@@ -28,14 +28,20 @@ def write_conf(tmp_path: Path, text: str = CONF) -> Path:
     return path
 
 
-@pytest.mark.parametrize("flag", ["--version", "-V"])
-def test_version_without_command_or_config(flag, tmp_path: Path, capsys):
+def test_version_without_command_or_config(tmp_path: Path, capsys):
     with pytest.raises(SystemExit) as exit_info:
-        cli.main(["--config", str(tmp_path / "missing.conf"), flag])
+        cli.main(["--config", str(tmp_path / "missing.conf"), "--version"])
     assert exit_info.value.code == 0
     result = capsys.readouterr()
     assert result.out == f"mynas {__version__}\n"
     assert result.err == ""
+
+
+def test_reject_short_version_flag(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["-V", "list"])
+    assert exit_info.value.code == 2
+    assert "-V" in capsys.readouterr().err
 
 
 def test_list_keeps_run_order_and_marks_inactive(tmp_path: Path, capsys, monkeypatch):

@@ -12,7 +12,7 @@ pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
   backup search PATH [--source ID]   Find a path in current and versions
   -v, --verbose                      INFO, repeat for DEBUG (-vv or -v -v)
                                      Overrides LOG_VERBOSITY (0, 1 or 2)
-  -V, --version                      Show CLI and core versions and librclone pin
+  --version                          Show CLI and core versions and librclone pin
   -h, --help                         Show this help
 
 Sync, version listing and search require a build with librclone.";
@@ -74,7 +74,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
         let arg = args.next().ok_or("command required")?;
         match arg.as_str() {
             "-h" | "--help" => break Command::Help,
-            "-V" | "--version" => break Command::Version,
+            "--version" => break Command::Version,
             "--config" => config = Some(args.next().ok_or("--config requires a path")?.into()),
             "list" => break Command::List,
             "check" => break Command::Check,
@@ -157,6 +157,12 @@ fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reject_short_version_flag() {
+        assert!(parse(["-V".into()].into_iter()).is_err());
+    }
+
     #[test]
     fn reject_ambiguous_or_incomplete_requests() {
         for args in [
