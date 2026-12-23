@@ -11,6 +11,8 @@ mod backup;
 #[cfg(feature = "librclone")]
 mod rclone;
 #[cfg(feature = "librclone")]
+pub mod run;
+#[cfg(feature = "librclone")]
 pub use rclone::{Error, Rclone};
 
 pub mod config;
