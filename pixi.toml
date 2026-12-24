@@ -20,6 +20,7 @@ go = ">=1.26,<2"
 
 [feature.librclone.tasks]
 build-librclone = "python bin/build_librclone.py"
+package-macos = { cmd = "python bin/package_macos.py", depends-on = ["build-librclone"] }
 
 [feature.dev.tasks]
 mynas-rs = "cargo run --quiet --locked -p mynas-cli --features librclone --"

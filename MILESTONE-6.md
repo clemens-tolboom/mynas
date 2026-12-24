@@ -16,10 +16,15 @@ Build the optimized CLI with the `librclone` feature and locked dependencies.
 Use the [CLI version](crates/mynas-cli/Cargo.toml) in the archive name.
 Record the core version and librclone pin separately in the release notes.
 
-The current CLI would produce `mynas-0.1.9-macos-arm64.tar.gz` with this layout.
+Run `pixi run package-macos` from the repository root on Apple silicon.
+The task uses the toolchain in [GOBANG.md](GOBANG.md), the Rust standard
+library notices from rust-docs and cached Cargo dependencies. It builds
+the CLI in a clean Cargo directory and writes the outputs to `dist/`.
+
+The archive is `mynas-0.1.10-macos-arm64.tar.gz` with this layout.
 
 ```text
-mynas-0.1.9-macos-arm64/
+mynas-0.1.10-macos-arm64/
 ├── mynas
 ├── README.md
 ├── LICENSES/
@@ -36,11 +41,26 @@ The example config is there for people setting up their first backup.
 Include dependency notices and document any system libraries or external
 helpers required by the tested backends.
 
-- [ ] Build twice from the same revision and compare archive contents.
-- [ ] Verify the executable bit and inspect the file list for stray configs,
+- [x] Build twice from the same revision and compare archive contents.
+- [x] Verify the executable bit and inspect the file list for stray configs,
       credentials, logs and build files.
-- [ ] Unpack into a temporary directory. Run `--version`, `check` and a dry
+- [x] Unpack into a temporary directory. Run `--version`, `check` and a dry
       run from a different directory with a disposable home.
+
+On 2026-12-24, two builds on macOS 15.7.4 arm64 produced byte-identical
+archives, including after rebuilding librclone. Both used mynas-cli 0.1.10,
+mynas-core 0.1.10 and librclone v1.76.1. The unpacked CLI also listed
+versions through a local alias with an empty PATH. The archive has nine
+files and the CLI matches the executable inside the app. The SHA-256
+checksum is in the adjacent `.tar.gz.sha256` file.
+
+### Finder preview
+
+Open `dist/mynas.app` on macOS 13 or later. This separate SwiftUI app
+runs the bundled CLI against an example. Use **Choose config…** to select
+your own mynas.conf. **Check settings** validates local inputs and
+**Backup plan** prints the dry run. Neither view starts a sync.
+The app has a local ad-hoc signature and has not been notarized.
 
 ## 6b — Install per user and preserve local settings
 
@@ -48,8 +68,8 @@ The proposed macOS and Linux layout keeps the installation under `~/.local/`.
 
 ```text
 ~/.local/
-├── bin/mynas -> ../share/mynas/0.1.9/mynas
-└── share/mynas/0.1.9/
+├── bin/mynas -> ../share/mynas/0.1.10/mynas
+└── share/mynas/0.1.10/
     ├── mynas
     ├── README.md
     ├── LICENSES/

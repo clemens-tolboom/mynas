@@ -19,11 +19,17 @@ def main() -> None:
     build.mkdir(parents=True, exist_ok=True)
     archive = build / "librclone.a"
     built_hook = build / HOOK.name
+    # Keep temporary source paths and per-build IDs out of the release binary.
+    flags = ["-trimpath", "-ldflags", f"-s -w -buildid= -X {MODULE}/fs.Version={VERSION}"]
+    signature = json.dumps([subprocess.check_output(["go", "version"], text=True).strip(), *flags])
+    built_flags = build / "flags.json"
     if (
         archive.is_file()
         and archive.with_suffix(".h").is_file()
         and built_hook.is_file()
         and built_hook.read_bytes() == HOOK.read_bytes()
+        and built_flags.is_file()
+        and built_flags.read_text() == signature
     ):
         return
 
@@ -44,8 +50,7 @@ def main() -> None:
                 "build",
                 "-mod=readonly",
                 "-buildmode=c-archive",
-                "-ldflags",
-                f"-s -w -X {MODULE}/fs.Version={VERSION}",
+                *flags,
                 "-o",
                 output,
                 entry,
@@ -58,6 +63,7 @@ def main() -> None:
         output.replace(archive)
         output.with_suffix(".h").replace(archive.with_suffix(".h"))
         hook.replace(built_hook)
+        built_flags.write_text(signature)
 
 
 if __name__ == "__main__":
