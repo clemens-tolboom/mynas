@@ -9,6 +9,7 @@ pub(super) fn check(parent: &Fixture) -> Result<()> {
         if python && env::var_os("MYNAS_TEST_INTEROP").is_none() {
             continue;
         }
+        check_default_log(parent, python)?;
         // Configured level, arguments, effective level.
         for (configured, args, expected) in [
             (0, "backup", 0),
@@ -100,6 +101,33 @@ pub(super) fn check(parent: &Fixture) -> Result<()> {
     Ok(())
 }
 
+fn check_default_log(parent: &Fixture, python: bool) -> Result<()> {
+    let fixture = setup(parent, 0, true)?;
+    let old = fixture.0.join("Library/Logs/mynas/mynas.log");
+    fs::create_dir_all(old.parent().unwrap())?;
+    fs::write(&old, "previous log")?;
+    let log = fixture.0.join(".local/state/mynas/mynas.log");
+    for state in [None, Some(""), Some("relative")] {
+        let mut cmd = command(&fixture, python)?;
+        cmd.env_remove("XDG_STATE_HOME");
+        if let Some(value) = state {
+            cmd.env("XDG_STATE_HOME", value);
+        }
+        let result = cmd.arg("check").output()?;
+        assert!(result.status.success(), "{result:?}");
+        assert!(String::from_utf8(result.stdout)?.contains(&log.display().to_string()));
+        assert!(!log.exists());
+    }
+    let result = command(&fixture, python)?
+        .env_remove("XDG_STATE_HOME")
+        .args(["backup", "--all"])
+        .output()?;
+    assert!(result.status.success(), "{result:?}");
+    assert!(fs::read_to_string(log)?.contains("backup sync finished"));
+    assert_eq!(fs::read_to_string(old)?, "previous log");
+    Ok(())
+}
+
 fn setup(parent: &Fixture, level: u8, enabled: bool) -> Result<Fixture> {
     let dir = parent.0.join("verbosity");
     fs::create_dir(&dir)?;
@@ -145,9 +173,5 @@ fn command(fixture: &Fixture, python: bool) -> Result<Command> {
 }
 
 fn log_path(fixture: &Fixture) -> std::path::PathBuf {
-    if cfg!(target_os = "macos") {
-        fixture.0.join("Library/Logs/mynas/mynas.log")
-    } else {
-        fixture.0.join("state/mynas/mynas.log")
-    }
+    fixture.0.join("state/mynas/mynas.log")
 }

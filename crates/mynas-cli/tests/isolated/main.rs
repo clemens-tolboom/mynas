@@ -239,11 +239,8 @@ impl Fixture {
         assert_eq!(fs::read_to_string(second.join("after.txt"))?, "still ran");
         assert_eq!(fs::read_to_string(&old)?, "original");
 
-        let log = if cfg!(target_os = "macos") {
-            root.join("Library/Logs/mynas/mynas.log")
-        } else {
-            root.join("state/mynas/mynas.log")
-        };
+        let log = root.join("state/mynas/mynas.log");
+        assert!(!root.join("Library/Logs/mynas/mynas.log").exists());
         let history = fs::read_to_string(&log)?;
         assert!(history.contains("pruned 90000101-000000"));
         assert!(history.contains("backup sync started for device/test"));

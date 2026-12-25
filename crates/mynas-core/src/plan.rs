@@ -6,17 +6,11 @@ use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
 pub fn log_path() -> Result<PathBuf> {
-    let home = || env::home_dir().ok_or_else(|| Invalid("cannot determine log directory".into()));
-    let root = if cfg!(target_os = "macos") {
-        home()?.join("Library/Logs")
-    } else if let Some(state) = env::var_os("XDG_STATE_HOME")
+    let root = env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-    {
-        state
-    } else {
-        home()?.join(".local/state")
-    };
+        .or_else(|| env::home_dir().map(|home| home.join(".local/state")))
+        .ok_or_else(|| Invalid("cannot determine log directory".into()))?;
     Ok(root.join("mynas/mynas.log"))
 }
 

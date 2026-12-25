@@ -98,8 +98,8 @@ search miss are expected outcomes. Other listing failures must surface.
 the log untouched. Sync excludes
 the active log automatically when it is inside the source folder.
 
-- macOS uses `~/Library/Logs/mynas/mynas.log`.
-- Linux uses `$XDG_STATE_HOME/mynas/mynas.log`, normally `~/.local/state/mynas/mynas.log`.
+- macOS and Linux use `$XDG_STATE_HOME/mynas/mynas.log`. If the variable
+  is unset, empty or relative, both use `~/.local/state/mynas/mynas.log`.
 - Windows uses `%LOCALAPPDATA%\mynas\Logs\mynas.log`.
 
 ## Verify

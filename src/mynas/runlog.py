@@ -8,15 +8,12 @@ from typing import TextIO
 
 
 def log_path() -> Path:
-    if sys.platform == "darwin":
-        root = Path.home() / "Library" / "Logs"
-    elif sys.platform == "win32":
+    if sys.platform == "win32":
         local = os.environ.get("LOCALAPPDATA")
         root = Path(local) if local else Path.home() / "AppData" / "Local"
         return root / "mynas" / "Logs" / "mynas.log"
-    else:
-        state = os.environ.get("XDG_STATE_HOME")
-        root = Path(state) if state and Path(state).is_absolute() else Path.home() / ".local/state"
+    state = os.environ.get("XDG_STATE_HOME")
+    root = Path(state) if state and Path(state).is_absolute() else Path.home() / ".local/state"
     return root / "mynas" / "mynas.log"
 
 

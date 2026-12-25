@@ -193,15 +193,20 @@ and check the output for private information before sharing it.
 Diagnostics go to the terminal. `LOG_ENABLED=true` also saves them to
 `mynas.log`. A dry run only prints the proposed command.
 
-With logging enabled, `pixi run mynas check` shows the log path. On macOS, open a
-**second terminal** and follow the log while the backup runs.
+With logging enabled, `pixi run mynas check` shows the log path. On macOS
+and Linux, open a **second terminal** to follow the default log.
 
 ```sh
-tail -f ~/Library/Logs/mynas/mynas.log
+tail -f ~/.local/state/mynas/mynas.log
 ```
 
-Press Ctrl+C in the second terminal to stop watching. The backup keeps running
-in the first terminal. On Linux the usual log is `~/.local/state/mynas/mynas.log`.
+If you set `XDG_STATE_HOME` to an absolute path, follow
+`$XDG_STATE_HOME/mynas/mynas.log` instead. Press Ctrl+C to stop watching.
+The backup keeps running in the first terminal.
+
+Earlier macOS releases write to `~/Library/Logs/mynas/mynas.log`.
+Upgrading leaves that history in place. The first logged operation with
+the new version creates the new log.
 
 ## Recover a file
 

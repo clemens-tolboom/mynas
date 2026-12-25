@@ -14,6 +14,7 @@ Library/CloudStorage/**
 .cache/**
 Library/Caches/**
 Library/Logs/**
+/.local/state/mynas/**
 Library/Containers/com.apple.Safari/Data/Library/Caches/**
 Library/Application Support/Code/Cache/**
 Library/Application Support/Code/CachedData/**

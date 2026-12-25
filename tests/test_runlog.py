@@ -10,16 +10,22 @@ import pytest
 from mynas import backup, cli, runlog
 
 
-def test_log_paths(tmp_path: Path, monkeypatch):
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_log_paths(tmp_path: Path, monkeypatch, platform):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setattr(sys, "platform", "darwin")
-    assert runlog.log_path() == tmp_path / "Library/Logs/mynas/mynas.log"
-    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(sys, "platform", platform)
     monkeypatch.delenv("XDG_STATE_HOME", raising=False)
     assert runlog.log_path() == tmp_path / ".local/state/mynas/mynas.log"
+    for invalid in ("", "relative/path"):
+        monkeypatch.setenv("XDG_STATE_HOME", invalid)
+        assert runlog.log_path() == tmp_path / ".local/state/mynas/mynas.log"
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     assert runlog.log_path() == tmp_path / "state/mynas/mynas.log"
+
+
+def test_windows_log_path(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     assert runlog.log_path() == tmp_path / "local/mynas/Logs/mynas.log"
 
