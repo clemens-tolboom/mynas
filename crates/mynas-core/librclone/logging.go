@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -40,12 +41,33 @@ func init() {
 	call := *rc.Calls.Get("sync/sync")
 	run := call.Fn
 	call.Fn = func(ctx context.Context, in rc.Params) (rc.Params, error) {
-		if fs.GetConfig(ctx).LogLevel >= fs.LogLevelInfo {
+		level := fs.GetConfig(ctx).LogLevel
+		if level < fs.LogLevelDebug {
+			source, _ := in["srcFs"].(string)
+			defer summarizeDuplicates(ctx, source)()
+		}
+		if level >= fs.LogLevelInfo {
 			defer startStats(accounting.Stats(ctx))()
 		}
 		return run(ctx, in)
 	}
 	rc.Add(call)
+}
+
+// Rust runs one synchronous job at a time. Only the file logging callback
+// counts notices, so without a log every skipped path stays on stderr.
+var duplicateFiles atomic.Pointer[atomic.Int64]
+
+func summarizeDuplicates(ctx context.Context, source string) func() {
+	var count atomic.Int64
+	duplicateFiles.Store(&count)
+	return func() {
+		duplicateFiles.Store(nil)
+		if n := count.Load(); n > 1 {
+			fs.LogfCtx(ctx, strings.TrimSuffix(source, ":"),
+				"Skipped %d duplicate source files in total. See mynas.log for all paths.", n)
+		}
+	}
 }
 
 func startStats(stats *accounting.StatsInfo) func() {
@@ -103,11 +125,17 @@ func setLog(_ context.Context, in rc.Params) (rc.Params, error) {
 	syscall.CloseOnExec(dup)
 	file := os.NewFile(uintptr(dup), "mynas.log")
 	var writeErr error
-	log.Handler.SetOutput(func(_ slog.Level, line string) {
-		_, _ = os.Stderr.WriteString(line)
+	log.Handler.SetOutput(func(level slog.Level, line string) {
 		if writeErr == nil {
 			_, writeErr = file.WriteString(line)
 		}
+		if writeErr == nil && level == fs.SlogLevelNotice &&
+			strings.HasSuffix(line, ": Duplicate object found in source - ignoring\n") {
+			if count := duplicateFiles.Load(); count != nil && count.Add(1) > 1 {
+				return
+			}
+		}
+		_, _ = os.Stderr.WriteString(line)
 	})
 	closeLog = func() error { return errors.Join(writeErr, file.Close()) }
 	return nil, nil

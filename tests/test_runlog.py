@@ -101,10 +101,14 @@ def test_logged_failure_still_reaches_terminal(logged_config: Path, monkeypatch,
     text = logged_config.read_text().replace("LOG_VERBOSITY=1", "LOG_VERBOSITY=0")
     logged_config.write_text(text)
 
-    def failed(command, **kwargs):
-        return subprocess.CompletedProcess(command, 5, "", "NAS unavailable\n")
+    popen = subprocess.Popen
 
-    monkeypatch.setattr(subprocess, "run", failed)
+    def failed(command, **kwargs):
+        assert command[1] == "sync"
+        script = "import sys; print('NAS unavailable', file=sys.stderr); sys.exit(5)"
+        return popen([sys.executable, "-c", script], **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", failed)
     assert cli.main(["--config", str(logged_config), "backup", "--all"]) == 1
     assert "NAS unavailable" in capsys.readouterr().err
     log = runlog.log_path().read_text()
@@ -114,10 +118,13 @@ def test_logged_failure_still_reaches_terminal(logged_config: Path, monkeypatch,
 
 
 def test_notice_reaches_terminal_and_log_without_verbose_flags(monkeypatch, capsys):
-    def notice(command, **kwargs):
-        return subprocess.CompletedProcess(command, 0, "", "NOTICE: warning\n")
+    popen = subprocess.Popen
 
-    monkeypatch.setattr(subprocess, "run", notice)
+    def notice(command, **kwargs):
+        script = "import sys; print('NOTICE: warning', file=sys.stderr)"
+        return popen([sys.executable, "-c", script], **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", notice)
     log = StringIO()
     backup.run(["rclone", "sync", "source", "target"], log=log)
     backup._lsf(["target"], 0, log)

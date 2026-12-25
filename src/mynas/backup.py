@@ -1,5 +1,6 @@
 """Sync, search and prune one source at a time."""
 
+import re
 import subprocess
 import sys
 from datetime import datetime, timedelta
@@ -10,6 +11,9 @@ from mynas.runlog import log_path, record
 from mynas.sources import Source
 
 STAMP_FORMAT = "%Y%m%d-%H%M%S"
+DUPLICATE_FILE = re.compile(
+    r"^(?:\d{4}/\d\d/\d\d \d\d:\d\d:\d\d )?NOTICE: .+: Duplicate object found in source - ignoring$"
+)
 
 
 def rclone_flags(verbosity: int = 0) -> list[str]:
@@ -61,14 +65,28 @@ def sync_command(source: Source, stamp_str: str, verbosity: int = 0) -> list[str
 
 def run(command: list[str], verbosity: int = 0, log: TextIO | None = None) -> None:
     """Run rclone; raise CalledProcessError on failure."""
-    if verbosity and log is not None:
+    if log is not None:
         # A sync can run for hours. Stream diagnostics to both destinations.
+        summarize = verbosity < 2 and command[1:2] == ["sync"]
+        duplicates = 0
         with subprocess.Popen(command, stderr=subprocess.PIPE, text=True, errors="replace") as proc:
             assert proc.stderr is not None
             for line in proc.stderr:
                 log.write(line)
+                if summarize and DUPLICATE_FILE.match(line):
+                    duplicates += 1
+                    if duplicates > 1:
+                        continue
                 sys.stderr.write(line)
             code = proc.wait()
+        if duplicates > 1:
+            message = (
+                f"NOTICE: {command[2].removesuffix(':')}: Skipped {duplicates} "
+                "duplicate source files in total. "
+                "See mynas.log for all paths."
+            )
+            print(message, file=sys.stderr)
+            record(log, message)
         if code:
             raise subprocess.CalledProcessError(code, command)
         return
@@ -77,11 +95,7 @@ def run(command: list[str], verbosity: int = 0, log: TextIO | None = None) -> No
     else:
         result = subprocess.run(command, capture_output=True, text=True)
         if result.stderr and result.returncode == 0:
-            # At NOTICE the CLI reports failures below, but successful
-            # commands can also produce warnings that belong in both places.
             sys.stderr.write(result.stderr)
-            if log is not None:
-                log.write(result.stderr)
     if result.returncode != 0:
         stderr = None if verbosity else result.stderr
         raise subprocess.CalledProcessError(result.returncode, command, stderr=stderr)

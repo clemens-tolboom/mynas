@@ -104,6 +104,13 @@ the active log automatically when it is inside the source folder.
   is unset, empty or relative, both use `~/.local/state/mynas/mynas.log`.
 - Windows uses `%LOCALAPPDATA%\mynas\Logs\mynas.log`.
 
+With file logging enabled at NOTICE or INFO, each sync shows the first
+duplicate source file on stderr and reports the total if more are skipped.
+The log keeps every path. With `-vv` or file logging disabled, stderr also
+shows every path. Duplicate directory notices, destination notices and
+errors always remain visible. Same-name files can have different contents,
+so a successful sync can still leave some entries without a backup.
+
 ## Verify
 
 rclone verifies transfers. The available checks depend on the configured remotes.

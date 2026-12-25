@@ -56,6 +56,7 @@ impl Fixture {
             .env("PATH", env::var_os("PATH").ok_or("missing PATH")?)
             .args(["-I", "-B"])
             .arg(script)
+            .arg(env!("CARGO_BIN_EXE_mynas"))
             .status()?;
         assert!(status.success(), "Python interop failed: {status}");
         let search = ["backup", "search", "keep.tmp", "--source", "cloud/second"];

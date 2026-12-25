@@ -21,10 +21,10 @@ The task uses the toolchain in [GOBANG.md](GOBANG.md), the Rust standard
 library notices from rust-docs and cached Cargo dependencies. It builds
 the CLI in a clean Cargo directory and writes the outputs to `dist/`.
 
-The archive is `mynas-0.1.13-macos-arm64.tar.gz` with this layout.
+The archive is `mynas-0.1.14-macos-arm64.tar.gz` with this layout.
 
 ```text
-mynas-0.1.13-macos-arm64/
+mynas-0.1.14-macos-arm64/
 ├── mynas
 ├── README.md
 ├── LICENSES/
@@ -69,8 +69,8 @@ The proposed macOS and Linux layout keeps the installation under `~/.local/`.
 
 ```text
 ~/.local/
-├── bin/mynas -> ../share/mynas/0.1.13/mynas
-└── share/mynas/0.1.13/
+├── bin/mynas -> ../share/mynas/0.1.14/mynas
+└── share/mynas/0.1.14/
     ├── mynas
     ├── README.md
     ├── LICENSES/
