@@ -21,10 +21,10 @@ The task uses the toolchain in [GOBANG.md](GOBANG.md), the Rust standard
 library notices from rust-docs and cached Cargo dependencies. It builds
 the CLI in a clean Cargo directory and writes the outputs to `dist/`.
 
-The archive is `mynas-0.1.10-macos-arm64.tar.gz` with this layout.
+The archive is `mynas-0.1.11-macos-arm64.tar.gz` with this layout.
 
 ```text
-mynas-0.1.10-macos-arm64/
+mynas-0.1.11-macos-arm64/
 ├── mynas
 ├── README.md
 ├── LICENSES/
@@ -56,9 +56,10 @@ checksum is in the adjacent `.tar.gz.sha256` file.
 
 ### Finder preview
 
-Open `dist/mynas.app` on macOS 13 or later. This separate SwiftUI app
-runs the bundled CLI against an example. Use **Choose config…** to select
-your own mynas.conf. **Check settings** validates local inputs and
+Open `dist/mynas.app` on macOS 13 or later. The [preview's path setting](macos/README.md#finder-preview)
+points to `~/.config/mynas/mynas.conf` by default. Use **Choose config…**
+to remember a different file for the app, or **Use example** for a
+temporary demo. **Check settings** validates local inputs and
 **Backup plan** prints the dry run. Neither view starts a sync.
 The app has a local ad-hoc signature and has not been notarized.
 
@@ -68,8 +69,8 @@ The proposed macOS and Linux layout keeps the installation under `~/.local/`.
 
 ```text
 ~/.local/
-├── bin/mynas -> ../share/mynas/0.1.10/mynas
-└── share/mynas/0.1.10/
+├── bin/mynas -> ../share/mynas/0.1.11/mynas
+└── share/mynas/0.1.11/
     ├── mynas
     ├── README.md
     ├── LICENSES/

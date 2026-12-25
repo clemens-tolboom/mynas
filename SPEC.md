@@ -66,6 +66,12 @@ Empty version folders are removed.
 
 The default file is `~/.config/mynas/mynas.conf`. Keys are uppercase.
 
+On macOS and Linux, the CLI honors `XDG_CONFIG_HOME` and an explicit
+`--config` takes priority. The macOS [Finder preview](macos/README.md#finder-preview)
+stores only a path in `~/Library/Application Support/mynas/preview.json`.
+It defaults to `~/.config/mynas/mynas.conf` and passes the selected path to
+the bundled CLI with `--config`. Neither CLI reads the app's pointer.
+
 - `NAS_HOME_PREFIX` names the parent of the account directories, e.g. `homes`.
 - `SOURCES` lists allowed `device/name` and `cloud/name` entries separated by commas.
 - `NAS_PRUNE_COUNT` (optional) limits the number of version folders per source.

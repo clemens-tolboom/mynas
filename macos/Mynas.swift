@@ -25,8 +25,9 @@ private enum Action: String, CaseIterable {
     func run(config: URL?) throws -> (success: Bool, text: String) {
         let process = Process()
         process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "mynas")
-        let example = Bundle.main.resourceURL!.appendingPathComponent("Example")
-        process.currentDirectoryURL = config?.deletingLastPathComponent() ?? example
+        if config == nil {
+            process.currentDirectoryURL = Bundle.main.resourceURL!.appendingPathComponent("Example")
+        }
         process.arguments = ["--config", config?.path ?? "mynas.conf"] + arguments
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -40,6 +41,8 @@ private enum Action: String, CaseIterable {
 }
 
 private struct BackupPreview: View {
+    private let pointer = ConfigPointer.standard
+    @State private var example = false
     @State private var config: URL?
     @State private var action = Action.check
     @State private var output = ""
@@ -47,7 +50,20 @@ private struct BackupPreview: View {
     @State private var running = false
     private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
 
+    private func pointerError(_ error: Error) {
+        config = nil
+        success = false
+        output = "Cannot use \(pointer.file.path)\n\(error.localizedDescription)\n"
+            + "Choose a config file or use the default to reset the app setting."
+    }
+
     private func refresh() {
+        do {
+            config = example ? nil : try pointer.read()
+        } catch {
+            pointerError(error)
+            return
+        }
         running = true
         Task {
             do {
@@ -64,14 +80,22 @@ private struct BackupPreview: View {
         }
     }
 
+    private func select(_ url: URL) {
+        example = false
+        do {
+            try pointer.save(url)
+            refresh()
+        } catch {
+            pointerError(error)
+        }
+    }
+
     private func chooseConfig() {
         let panel = NSOpenPanel()
         panel.message = "Choose your main mynas.conf file"
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
-            config = url
-            action = .check
-            refresh()
+            select(url)
         }
     }
 
@@ -87,14 +111,17 @@ private struct BackupPreview: View {
                 Spacer()
             }
             HStack {
-                Label(config?.path ?? "Example configuration", systemImage: "doc.text")
-                    .lineLimit(1).truncationMode(.middle).help(config?.path ?? "Bundled example")
+                Label(example ? "Example configuration" : config?.path ?? "App settings",
+                      systemImage: "doc.text")
+                    .lineLimit(1).truncationMode(.middle)
+                    .help(example ? "Bundled example" : config?.path ?? pointer.file.path)
                 Spacer()
-                if config != nil {
-                    Button("Use example") {
-                        config = nil
-                        refresh()
-                    }
+                if !example && config != pointer.defaultURL {
+                    Button("Use default") { select(pointer.defaultURL) }
+                }
+                Button(example ? "Use saved config" : "Use example") {
+                    example.toggle()
+                    refresh()
                 }
                 Button("Choose config…", action: chooseConfig)
             }

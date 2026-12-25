@@ -1,7 +1,9 @@
 Run `./mynas --version` and `./mynas --help` in the extracted directory.
 Use the full path to the executable from other directories.
 
-With an existing setup, replace the path below with your main settings file.
+The CLI uses `~/.config/mynas/mynas.conf` by default. If you set
+`XDG_CONFIG_HOME`, it uses `$XDG_CONFIG_HOME/mynas/mynas.conf`.
+Use `--config` to select another file for one command.
 
 ```sh
 ./mynas --config /path/to/mynas.conf check
@@ -36,6 +38,21 @@ and libSystem. They need no external rclone command or development tools.
 Other backends may have additional requirements and were not tested here.
 See LICENSES for third-party notices.
 
-The separate mynas.app preview uses SwiftUI and AppKit on macOS 13 or later.
-It opens a bundled example and only runs checks and dry runs. Choose your
-own mynas.conf to preview it. No installation or config changes are needed.
+## Finder preview
+
+The separate mynas.app uses SwiftUI and AppKit on macOS 13 or later.
+It only runs checks and dry runs. On first launch the app creates
+`~/Library/Application Support/mynas/preview.json` with this setting.
+
+```json
+{"configPath": "~/.config/mynas/mynas.conf"}
+```
+
+**Choose config…** remembers a different path for the app. **Use default**
+resets it. **Use example** temporarily previews a bundled example without
+changing the saved path. If your shell uses a custom XDG directory, choose
+that file in the app too.
+
+Removing the app or its preview.json leaves your CLI settings, source
+folders and rclone credentials intact. The app recreates a missing pointer
+on its next launch. It never creates or overwrites your backup settings.

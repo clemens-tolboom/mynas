@@ -101,7 +101,8 @@ def verify(path: Path) -> None:
         if not os.access(binary, os.X_OK):
             raise ValueError("Missing executable bit")
         home = root / "test home"
-        sample(home)
+        settings = home / ".config/mynas"
+        sample(settings)
         work = root / "outside"
         work.mkdir()
         (home / "rclone.conf").write_text(f"[nas]\ntype = alias\nremote = {home}/nas\n")
@@ -112,10 +113,17 @@ def verify(path: Path) -> None:
         def run(*args: str) -> str:
             return subprocess.check_output([binary, *args], cwd=work, env=env, text=True)
 
-        config = ["--config", str(home / "mynas.conf")]
+        config = ["--config", str(settings / "mynas.conf")]
         if run("--version") != f"mynas-cli {CLI}\nmynas-core {CORE}\nlibrclone pin {VERSION}\n":
             raise ValueError("Version mismatch")
-        if "ok      cloud/photos" not in run(*config, "check"):
+        pointer = home / "Library/Application Support/mynas/preview.json"
+        pointer.parent.mkdir(parents=True)
+        pointer.write_text('{"configPath":"~/other/mynas.conf"}')
+        checked = run("check")
+        pointer.unlink()
+        if "ok      cloud/photos" not in checked or run("check") != checked:
+            raise ValueError("CLI defaults must be independent of the Finder preview")
+        if run(*config, "check") != checked:
             raise ValueError("Sample configuration failed")
         if "rclone sync photos: nas:homes/demo/" not in run(
             *config, "backup", "--dry-run", "--all"
@@ -150,22 +158,23 @@ def app_bundle(folder: Path, app: Path) -> None:
     }
     (contents / "Info.plist").write_bytes(plistlib.dumps(plist))
     cache = ["-module-cache-path", ROOT / "scratch/swift-cache"]
+    swift = [
+        "swiftc",
+        *cache,
+        "-target",
+        "arm64-apple-macosx13.0",
+        "-parse-as-library",
+        "macos/ConfigPointer.swift",
+    ]
+    tests = app.parent / "ConfigPointerTests"
+    subprocess.run([*swift, "macos/ConfigPointerTests.swift", "-o", tests], check=True)
+    subprocess.run([tests], check=True)
     icons = app.parent / "Mynas.iconset"
     icons.mkdir()
     subprocess.run(["swift", *cache, "macos/Icon.swift", icons], check=True)
     subprocess.run(["iconutil", "-c", "icns", icons, "-o", resources / "Mynas.icns"], check=True)
     subprocess.run(
-        [
-            "swiftc",
-            *cache,
-            "-target",
-            "arm64-apple-macosx13.0",
-            "-parse-as-library",
-            "-O",
-            "macos/Mynas.swift",
-            "-o",
-            mac / "MynasPreview",
-        ],
+        [*swift, "-O", "macos/Mynas.swift", "-o", mac / "MynasPreview"],
         check=True,
     )
     subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
