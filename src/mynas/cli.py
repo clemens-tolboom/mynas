@@ -59,9 +59,11 @@ def build_parser() -> argparse.ArgumentParser:
     for command in (run, listing, find):
         command.add_argument(
             "--source",
-            default=argparse.SUPPRESS,
+            action="append",
+            dest="sources" if command is run else "action_sources",
+            default=[],
             metavar="KIND/NAME",
-            help="select one entry from SOURCES, e.g. device/mac-mini",
+            help="repeat to select multiple entries in SOURCES order",
         )
     return parser
 
@@ -87,11 +89,12 @@ def sync(source: Source, dry_run: bool, verbose: int, log: TextIO | None) -> Non
         print(f"pruned: {source.name} {name}")
 
 
-def run_backup(args: argparse.Namespace, cfg: Config, log: TextIO | None) -> int:
+def run_backup(
+    args: argparse.Namespace, cfg: Config, names: tuple[str, ...], log: TextIO | None
+) -> int:
     flags = sum(getattr(args, dest, 0) for dest in VERBOSE_DESTS)
     verbose = min(flags, 2) if flags else cfg.log_verbosity
     action = args.backup_action or "sync"
-    names = (args.source,) if hasattr(args, "source") else cfg.sources
     failures = []
     code = 0
     found = False
@@ -213,20 +216,31 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "list":
         return cmd_list(cfg)
 
-    if args.command == "backup" and not args.backup_action:
-        if args.all and hasattr(args, "source"):
-            print("--all and --source cannot be combined", file=sys.stderr)
-            return 2
-        if not (args.all or args.dry_run or hasattr(args, "source")):
-            return cmd_list(cfg)
+    # argparse parses selectors before and after list/search separately.
+    requested = args.sources + getattr(args, "action_sources", [])
+    if args.all and requested:
+        print("--all and --source cannot be combined", file=sys.stderr)
+        return 2
+    if not (args.backup_action or args.all or args.dry_run or requested):
+        return cmd_list(cfg)
 
     if args.dry_run and args.backup_action:
         print("--dry-run applies only to backup syncs", file=sys.stderr)
         return 2
+    selected = set()
+    for name in requested:
+        if name not in cfg.sources:
+            print(f"'{name}' is not listed in SOURCES", file=sys.stderr)
+            return 2
+        if name in selected:
+            print(f"duplicate --source: {name}", file=sys.stderr)
+            return 2
+        selected.add(name)
+    names = tuple(name for name in cfg.sources if not selected or name in selected)
     try:
         enabled = cfg.log_enabled and not args.dry_run
         with open_log() if enabled else nullcontext() as log:
-            return run_backup(args, cfg, log)
+            return run_backup(args, cfg, names, log)
     except OSError as err:
         print(f"cannot write backup log {log_path()}: {err}", file=sys.stderr)
         return 2

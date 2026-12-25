@@ -164,10 +164,35 @@ impl Fixture {
         assert_eq!(preview.matches("rclone sync ").count(), 2);
         self.command(&["backup", "--all", "--source", "device/test"], 2)?;
         self.command(&["backup", "search", "--source", "device/test"], 2)?;
+        for bad in ["device/test", "cloud/unknown"] {
+            self.command(&["backup", "--source", "device/test", "--source", bad], 2)?;
+        }
         assert_eq!(fs::read_dir(root.join("nas"))?.count(), 0);
         assert!(!root.join("state/mynas/mynas.log").exists());
         assert!(!root.join("Library/Logs/mynas/mynas.log").exists());
-        self.command(&["backup", "--all"], 0)?;
+        // An unselected, incomplete profile must never run during a retry.
+        fs::write(
+            root.join("mynas.conf"),
+            settings.replace("device/test,", "device/test,cloud/other,"),
+        )?;
+        let selected = |args: &[&str]| {
+            let flags = ["--source", "cloud/second", "--source", "device/test"];
+            self.command(&[args, &flags].concat(), 0)
+        };
+        let output = selected(&["backup"])?;
+        assert!(
+            output.find("device/test/current").unwrap()
+                < output.find("cloud/second/current").unwrap()
+        );
+        assert_eq!(
+            selected(&["backup", "list"])?,
+            "device/test no versions\ncloud/second no versions\n"
+        );
+        assert_eq!(
+            selected(&["backup", "search", "keep.tmp"])?,
+            "cloud/second current\n"
+        );
+        fs::write(root.join("mynas.conf"), settings)?;
         let first = root.join("nas/homes/alice/backups/device/test");
         let second = root.join("nas/homes/bob/backups/cloud/second/current");
         assert_eq!(

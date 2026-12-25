@@ -10,6 +10,7 @@ pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
   backup (--all | --source ID)       Sync and prune after successful transfer
   backup list [--source ID]          List version folders
   backup search PATH [--source ID]   Find a path in current and versions
+  --source ID                        Repeat for multiple sources in SOURCES order
   -v, --verbose                      INFO, repeat for DEBUG (-vv or -v -v)
                                      Overrides LOG_VERBOSITY (0, 1 or 2)
   --version                          Show CLI and core versions and librclone pin
@@ -41,12 +42,12 @@ pub enum Command {
     Check,
     List,
     Preview {
-        source: Option<String>,
+        sources: Vec<String>,
         verbosity: u8,
     },
     Run {
         action: Backup,
-        source: Option<String>,
+        sources: Vec<String>,
         verbosity: u8,
     },
 }
@@ -99,7 +100,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
 fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<Command, String> {
     let mut dry = false;
     let mut all = false;
-    let mut source = None;
+    let mut sources = Vec::new();
     let mut subcommand = None;
     let mut path = None;
     while let Some(arg) = args.next() {
@@ -107,8 +108,8 @@ fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<
             "-h" | "--help" => return Ok(Command::Help),
             "--dry-run" => dry = true,
             "--all" => all = true,
-            "--source" if source.is_none() => {
-                source = Some(
+            "--source" => {
+                sources.push(
                     args.next()
                         .filter(|s| !s.starts_with('-') && !s.is_empty())
                         .ok_or("--source requires a source ID")?,
@@ -117,10 +118,10 @@ fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<
             "list" | "search" if subcommand.is_none() => subcommand = Some(arg),
             _ => {
                 if let Some(id) = arg.strip_prefix("--source=") {
-                    if source.is_some() || id.is_empty() {
-                        return Err("give exactly one source ID".into());
+                    if id.is_empty() {
+                        return Err("--source requires a source ID".into());
                     }
-                    source = Some(id.to_owned());
+                    sources.push(id.to_owned());
                 } else if let Some(level) = verbose(&arg) {
                     verbosity = (verbosity + level).min(2);
                 } else if subcommand.as_deref() == Some("search")
@@ -135,21 +136,21 @@ fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<
             }
         }
     }
-    if all && source.is_some() {
+    if all && !sources.is_empty() {
         return Err("--all and --source cannot be combined".into());
     }
     let action = match subcommand.as_deref() {
         Some(_) if dry => return Err("--dry-run applies only to backup syncs".into()),
         Some("search") => Backup::Search(path.ok_or("backup search requires a path")?),
         Some("list") => Backup::Versions,
-        None if dry => return Ok(Command::Preview { source, verbosity }),
-        None if !all && source.is_none() => return Ok(Command::List),
+        None if dry => return Ok(Command::Preview { sources, verbosity }),
+        None if !all && sources.is_empty() => return Ok(Command::List),
         None => Backup::Sync,
         _ => unreachable!(),
     };
     Ok(Command::Run {
         action,
-        source,
+        sources,
         verbosity,
     })
 }
@@ -167,7 +168,7 @@ mod tests {
     fn reject_ambiguous_or_incomplete_requests() {
         for args in [
             "backup --source cloud/a --all",
-            "backup --source cloud/a --source cloud/b",
+            "backup --source cloud/a --source",
             "backup --source --dry-run",
             "backup --source=",
             "backup --all --unknown",
@@ -200,17 +201,17 @@ mod tests {
             parse_command("backup --all"),
             Command::Run {
                 action: Backup::Sync,
-                source: None,
+                sources,
                 ..
-            }
+            } if sources.is_empty()
         ));
         assert!(matches!(
-            parse_command("backup --source=cloud/a"),
+            parse_command("backup --source=cloud/a --source cloud/b"),
             Command::Run {
                 action: Backup::Sync,
-                source: Some(_),
+                sources,
                 ..
-            }
+            } if sources == ["cloud/a", "cloud/b"]
         ));
         assert!(matches!(
             parse_command("backup --source cloud/a list"),

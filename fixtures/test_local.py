@@ -119,6 +119,8 @@ def compare(home, rust_cli, args, expected):
         (["backup", "--all", "--dry-run", "-vv"], 0),
         (["backup", "--dry-run", "--source", "device/spare"], 2),
         (["backup", "--dry-run", "--all", "--source", "device/mac"], 2),
+        (["backup", "--dry-run", "--source", "cloud/alice", "--source", "cloud/alice"], 2),
+        (["backup", "--source", "cloud/alice", "--source=device/spare"], 2),
         (["--config", "missing", "check"], 1),
         (["--config", "missing", "list"], 2),
     ],
@@ -139,6 +141,12 @@ def test_family(home, rust_cli, args, status):
         assert out.count("rclone sync ") == 3
         assert out.count("--exclude-from") == 4
         assert out.count("--exclude /") == 1
+
+
+def test_preview_only_selected_sources_in_config_order(home, rust_cli):
+    args = ["backup", "--source=cloud/bob", "--dry-run", "--source", "cloud/alice"]
+    out, _ = compare(home, rust_cli, args, 0)
+    assert [line.split()[2] for line in out.splitlines()] == ["alice-drive:", "bob_drive:"]
 
 
 @pytest.mark.parametrize(

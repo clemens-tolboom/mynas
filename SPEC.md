@@ -59,7 +59,9 @@ Empty version folders are removed.
   combined.
 - `mynas backup list` lists version stamps.
 - `mynas backup search <path>` searches the mirror and each version.
-- `--source <kind>/<name>` selects one active ID for backup, version listing or search.
+- Repeat `--source <kind>/<name>` to select several active IDs for backup,
+  dry run, version listing or search. Run them in `SOURCES` order.
+  Reject duplicates and unlisted IDs before processing any source.
 - `--config <path>` selects the main config before the command.
 
 ## Config

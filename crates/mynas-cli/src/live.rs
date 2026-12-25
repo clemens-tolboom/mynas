@@ -5,18 +5,14 @@ use mynas_core::run::{Action, Outcome};
 use mynas_core::{Error, Rclone};
 use std::process::ExitCode;
 
-pub fn run(
-    cfg: &Config,
-    command: Backup,
-    source: Option<&str>,
-) -> Result<ExitCode, Box<dyn std::error::Error>> {
+pub fn run(cfg: &Config, command: Backup) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let action = match &command {
         Backup::Sync => Action::Sync,
         Backup::Versions => Action::List,
         Backup::Search(path) => Action::Search(path),
     };
     let mut rc = Rclone::initialize()?;
-    let reports = rc.run(cfg, action, source)?;
+    let reports = rc.run(cfg, action, None)?;
     let multiple = reports.len() > 1;
     let mut failed = Vec::new();
     let mut code = 0;

@@ -21,41 +21,51 @@ pub fn run(command: Command, path: Option<PathBuf>) -> ExitCode {
             println!("warning missing optional settings: {}", missing.join(", "));
         }
     }
-    let cfg = match settings.validate() {
+    let mut cfg = match settings.validate() {
         Ok(cfg) => cfg,
         Err(e) => return bad_config(Some(&path), e, checking),
     };
-    match command {
-        Command::List => list(&cfg),
-        Command::Check => check(&cfg, &path),
-        Command::Preview { source, verbosity } => preview(&cfg, source.as_deref(), verbosity),
+    let (sources, verbosity, action) = match command {
+        Command::List => return list(&cfg),
+        Command::Check => return check(&cfg, &path),
+        Command::Preview { sources, verbosity } => (sources, verbosity, None),
         Command::Run {
             action,
-            source,
+            sources,
             verbosity,
-        } => run_backup(cfg, action, source.as_deref(), verbosity),
+        } => (sources, verbosity, Some(action)),
         _ => unreachable!("help and version are handled before loading the config"),
+    };
+    // Validate the entire selection before opening a log or starting a transfer.
+    for (index, id) in sources.iter().enumerate() {
+        if !cfg.sources.contains(id) {
+            eprintln!("'{id}' is not listed in SOURCES");
+            return ExitCode::from(2);
+        }
+        if sources[..index].contains(id) {
+            eprintln!("duplicate --source: {id}");
+            return ExitCode::from(2);
+        }
     }
-}
-
-fn run_backup(
-    mut cfg: Config,
-    action: crate::args::Backup,
-    source: Option<&str>,
-    verbosity: u8,
-) -> ExitCode {
+    if !sources.is_empty() {
+        cfg.sources.retain(|id| sources.contains(id));
+    }
     if verbosity > 0 {
         cfg.log_verbosity = verbosity;
     }
+    let Some(action) = action else {
+        return preview(&cfg);
+    };
     if cfg.log_verbosity > 0 {
-        eprintln!(
-            "{} for {}",
-            action,
-            source.unwrap_or("all configured sources")
-        );
+        let selection = if sources.is_empty() {
+            "all configured sources".to_owned()
+        } else {
+            cfg.sources.join(", ")
+        };
+        eprintln!("{action} for {selection}");
     }
     #[cfg(feature = "librclone")]
-    match crate::live::run(&cfg, action, source) {
+    match crate::live::run(&cfg, action) {
         Ok(code) => code,
         Err(err) => {
             eprintln!("backup failed: {err}");
@@ -152,19 +162,10 @@ fn check(cfg: &Config, path: &Path) -> ExitCode {
     status
 }
 
-fn preview(cfg: &Config, selection: Option<&str>, verbosity: u8) -> ExitCode {
-    let level = if verbosity == 0 {
-        cfg.log_verbosity
-    } else {
-        verbosity
-    };
-    let names: Vec<_> = match selection {
-        Some(id) => vec![id],
-        None => cfg.sources.iter().map(String::as_str).collect(),
-    };
+fn preview(cfg: &Config) -> ExitCode {
     let mut failures = Vec::new();
-    for id in names {
-        match plan(cfg, id, level) {
+    for id in &cfg.sources {
+        match plan(cfg, id) {
             Ok(args) => println!(
                 "{}",
                 args.iter()
@@ -174,7 +175,7 @@ fn preview(cfg: &Config, selection: Option<&str>, verbosity: u8) -> ExitCode {
             ),
             Err(err) => {
                 eprintln!("{id}: {err}");
-                failures.push(id);
+                failures.push(id.as_str());
             }
         }
     }
@@ -185,10 +186,10 @@ fn preview(cfg: &Config, selection: Option<&str>, verbosity: u8) -> ExitCode {
     ExitCode::from(2)
 }
 
-fn plan(cfg: &Config, id: &str, level: u8) -> Result<Vec<String>, ConfigError> {
+fn plan(cfg: &Config, id: &str) -> Result<Vec<String>, ConfigError> {
     let source = cfg.source(id)?;
     let log = cfg.log_enabled.then(log_path).transpose()?;
-    source.sync_plan(level, log.as_deref())
+    source.sync_plan(cfg.log_verbosity, log.as_deref())
 }
 
 // Display arguments like Python's shlex.join. No shell is invoked.

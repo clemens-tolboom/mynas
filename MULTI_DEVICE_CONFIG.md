@@ -211,6 +211,16 @@ mynas backup list --source device/mac-mini
 mynas backup search Documents/notes.txt
 ```
 
+To retry two sources, preview the selection first. Omit `--dry-run` to sync.
+
+```sh
+mynas backup --dry-run --source cloud/gdrive-clemens --source cloud/gdrive-alice
+```
+
+Repeat `--source` for each ID. The same selection works with `backup list`
+and `backup search`. The order in `SOURCES` determines the run order.
+Duplicate or inactive IDs stop the command before any transfer.
+
 Use `mynas backup --all` for the full sequence or
 `mynas backup --source device/mac-mini` for one listed source. These commands
 update the NAS. Sync can replace or remove files from `current/`, storing the

@@ -53,6 +53,18 @@ def test_preview_routes_each_source(settings, capsys, monkeypatch):
         assert cmd[cmd.index("--exclude-from") + 1] == str(settings.parent / name / "excludes.txt")
 
 
+def test_retry_selected_sources_in_config_order(settings, monkeypatch):
+    calls = []
+    monkeypatch.setattr(backup, "run", lambda cmd, **kw: calls.append(cmd[2]))
+    monkeypatch.setattr(backup, "prune", lambda *args, **kw: [])
+    args = ["--config", str(settings), "backup", "--source", ORDER[2]]
+    for bad in (ORDER[2], "cloud/disabled"):
+        assert cli.main([*args, "--source", bad]) == 2
+    assert not calls
+    assert cli.main([*args, "--source", ORDER[0]]) == 0
+    assert calls == ["alice-drive:", "clemens-drive:"]
+
+
 def test_source_requires_current_filenames(settings):
     folder = settings.parent / ORDER[0]
     (folder / "config.conf").rename(folder / "config")
@@ -262,6 +274,10 @@ def test_list_and_search_scope(settings, monkeypatch, capsys):
     assert cli.main([*args, "--source", ORDER[0], "list"]) == 0
     assert calls == ["nas-alice:homes/alice/backups/cloud/alice-drive/versions/"]
     capsys.readouterr()
+    assert cli.main([*args, "--source", ORDER[2], "list", "--source", ORDER[0]]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        f"{name} 20261201-100000" for name in (ORDER[0], ORDER[2])
+    ]
     assert cli.main([*args, "search", "notes.txt"]) == 0
     assert capsys.readouterr().out.splitlines() == [f"{name} current" for name in ORDER]
     calls.clear()
