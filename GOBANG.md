@@ -87,6 +87,12 @@ and Go in a separate project environment called `librclone`. Python runs
 dependencies, then compiles them. You don't need a system-wide Go install.
 If you see `rattler` in a file path, that's the package cache Pixi uses.
 
+The `librclone` environment sets `GOPATH` to this checkout's `scratch/go`
+and keeps downloaded modules in `scratch/go/pkg/mod`. The build and the
+release notice generator share this cache. Go's compiler cache stays in
+its usual macOS location. Other projects keep their own Go settings.
+Check the paths with `pixi run -e librclone go env GOPATH GOMODCACHE GOCACHE`.
+
 The first command shows the two Rust package versions and the pin,
 the rclone release we chose to build. The second asks the actual library
 for its version. The last lists the files for the current pin, `v1.76.1`.

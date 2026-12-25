@@ -3,7 +3,7 @@ authors = ["Clemens Tolboom <clemens@build2be.com>"]
 channels = ["conda-forge"]
 name = "mynas"
 platforms = ["osx-arm64", "linux-64"]
-version = "0.1.19"
+version = "0.1.20"
 
 [dependencies]
 python = "3.15.*"
@@ -17,6 +17,10 @@ pytest = "*"
 
 [feature.librclone.dependencies]
 go = ">=1.26,<2"
+
+[feature.librclone.activation.env]
+GOPATH = "$PIXI_PROJECT_ROOT/scratch/go"
+GOMODCACHE = "$PIXI_PROJECT_ROOT/scratch/go/pkg/mod"
 
 [feature.librclone.tasks]
 build-librclone = "python bin/build_librclone.py"
