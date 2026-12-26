@@ -208,6 +208,9 @@ Earlier macOS releases write to `~/Library/Logs/mynas/mynas.log`.
 Upgrading leaves that history in place. The first logged operation with
 the new version creates the new log.
 
+If Google Drive reports `Duplicate object found in source - ignoring`,
+[list the duplicates and keep both copies](KISS.md#google-drive-duplicates).
+
 ## Recover a file
 
 Suppose you edited or deleted `~/Documents/notes.txt` and need the previous
@@ -232,6 +235,9 @@ sync, the example settings remove versions older than three years and keep
 at most 1,000 version folders per source.
 
 ## Add another device or cloud account
+
+See [KISS.md](KISS.md) to prepare a separate MacBook Air setup on a Mac
+mini, including rclone authorization and a first backup.
 
 To add Nextcloud to this example, [set up the cloud remote](RCLONE.md#nextcloud)
 and [add it to mynas](RCLONE.md#add-a-cloud-backup-to-mynas).
