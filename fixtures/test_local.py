@@ -143,6 +143,29 @@ def test_family(home, rust_cli, args, status):
         assert out.count("--exclude /") == 1
 
 
+def test_check_groups_files_and_reports_unlisted_sources(home, rust_cli):
+    root = home / "settings/mynas"
+    # This profile is complete but cannot be parsed. It must stay display-only.
+    (root / "device/spare/config.conf").write_text("invalid setting")
+    out, _ = compare(home, rust_cli, ["check"], 0)
+    lines = out.splitlines()
+    assert lines[2].startswith("ok      cloud/alice ")
+    assert lines[3] == f"  ok      {root}/cloud/alice/excludes.txt"
+    assert lines[4].startswith("ok      device/mac ")
+    assert lines[5:7] == [
+        f"  ok      {root}/templates/macos/excludes.txt",
+        f"  ok      {root}/device/mac/excludes.txt",
+    ]
+    assert lines[7].startswith("ok      cloud/bob ")
+    assert lines[8:] == [
+        f"  ok      {root}/cloud/bob/excludes.txt",
+        "",
+        "  device/spare (inactive)",
+        "warning device/old: missing config.conf, excludes.txt",
+        "warning cloud/partial: missing excludes.txt",
+    ]
+
+
 def test_preview_only_selected_sources_in_config_order(home, rust_cli):
     args = ["backup", "--source=cloud/bob", "--dry-run", "--source", "cloud/alice"]
     out, _ = compare(home, rust_cli, args, 0)

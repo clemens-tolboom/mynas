@@ -1,6 +1,7 @@
 use crate::args::Command;
 use mynas_core::config::{Config, ConfigError, Settings, default_path};
 use mynas_core::plan::log_path;
+use mynas_core::sources::Discovery;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -114,13 +115,17 @@ fn list(cfg: &Config) -> ExitCode {
     for id in &cfg.sources {
         println!("  {id}");
     }
+    print_unlisted(discovered);
+    ExitCode::SUCCESS
+}
+
+fn print_unlisted(discovered: Discovery) {
     for id in discovered.inactive {
         println!("  {id} (inactive)");
     }
     for (id, missing) in discovered.incomplete {
         println!("warning {id}: missing {}", missing.join(", "));
     }
-    ExitCode::SUCCESS
 }
 
 fn check(cfg: &Config, path: &Path) -> ExitCode {
@@ -150,13 +155,25 @@ fn check(cfg: &Config, path: &Path) -> ExitCode {
                     s.owner, s.origin, s.destination
                 );
                 for exclude in &s.excludes {
-                    println!("ok      {}", exclude.display());
+                    println!("  ok      {}", exclude.display());
                 }
             }
             Err(error) => {
                 println!("invalid {id}: {error}");
                 status = ExitCode::FAILURE;
             }
+        }
+    }
+    match cfg.discover() {
+        Ok(found) => {
+            if !found.inactive.is_empty() || !found.incomplete.is_empty() {
+                println!();
+                print_unlisted(found);
+            }
+        }
+        Err(e) => {
+            eprintln!("cannot list sources: {e}");
+            status = ExitCode::FAILURE;
         }
     }
     status

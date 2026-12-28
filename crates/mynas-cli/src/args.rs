@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
 
-  check                              Validate local settings and excludes
+  check                              Validate settings and excludes, and show inactive sources
   list                               Show configured and inactive sources
   backup                             Same as list
   backup --dry-run [--all | --source ID] [-v|-vv]

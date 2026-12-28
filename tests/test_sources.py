@@ -140,7 +140,7 @@ def test_only_listed_entries_are_eligible(settings, capsys, monkeypatch):
         "  cloud/disabled (inactive)",
     ]
     assert cli.main([*args, "check"]) == 0
-    assert "disabled" not in capsys.readouterr().out
+    assert capsys.readouterr().out.splitlines()[-2:] == ["", "  cloud/disabled (inactive)"]
     for action in ([], ["list"], ["search", "x"]):
         assert cli.main([*args, "backup", *action, "--source", "cloud/disabled"]) == 2
         assert "not listed in SOURCES" in capsys.readouterr().err

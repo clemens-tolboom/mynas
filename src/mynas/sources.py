@@ -64,26 +64,23 @@ def _source_folders(config: Config):
             yield name, folder
 
 
-def inactive_sources(config: Config) -> list[str]:
-    """Find unlisted file pairs for display only, without reading their contents."""
+@dataclass(frozen=True)
+class Discovery:
+    inactive: list[str]
+    incomplete: list[tuple[str, list[str]]]
+
+
+def discover_sources(config: Config) -> Discovery:
+    """Classify unlisted folders without reading their settings."""
     inactive = []
-    for name, folder in _source_folders(config):
-        if all(path.is_file() for path in _source_files(folder)):
-            inactive.append(name)
-    return inactive
-
-
-def incomplete_sources(config: Config) -> list[tuple[str, list[str]]]:
-    """Find unlisted source folders with files but missing the required pair."""
     incomplete = []
     for name, folder in _source_folders(config):
-        files = [entry for entry in folder.iterdir() if not entry.name.startswith(".")]
-        if not files:
-            continue
         missing = [path.name for path in _source_files(folder) if not path.is_file()]
-        if missing:
+        if not missing:
+            inactive.append(name)
+        elif any(not entry.name.startswith(".") for entry in folder.iterdir()):
             incomplete.append((name, missing))
-    return incomplete
+    return Discovery(inactive, incomplete)
 
 
 def load_source(config: Config, name: str) -> Source:

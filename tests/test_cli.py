@@ -241,7 +241,8 @@ def test_check_ok(tmp_path: Path, capsys):
     out = capsys.readouterr().out
     assert code == 0
     assert f"ok      {conf}" in out
-    assert f"ok      {excludes}" in out
+    assert f"  ok      {excludes}" in out.splitlines()
+    assert "(inactive)" not in out
     assert "warning" not in out
 
 
@@ -289,7 +290,7 @@ def test_check_missing_template(tmp_path: Path, capsys, monkeypatch):
     assert cli.main(["--config", str(conf), "check"]) == 1
     out = capsys.readouterr().out
     assert str(template) in out
-    assert f"ok      {excludes}" in out
+    assert f"  ok      {excludes}" in out.splitlines()
 
 
 def test_check_missing(tmp_path: Path, capsys):

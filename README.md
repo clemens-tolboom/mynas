@@ -154,6 +154,10 @@ Backups
   cloud/nextcloud-alex (inactive)
 ```
 
+`mynas check` indents each active source’s exclusion files beneath it.
+It also lists inactive backups and warns about incomplete folders.
+Only active backups are validated.
+
 Copy an active ID after `--source`. To enable an inactive backup, add its
 ID to `SOURCES` in `mynas.conf` and run `pixi run mynas check`.
 Listing IDs uses only local settings.

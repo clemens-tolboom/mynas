@@ -12,7 +12,7 @@ from mynas import __version__, backup
 from mynas import config as config_mod
 from mynas.config import Config
 from mynas.runlog import log_path, open_log, record
-from mynas.sources import Source, inactive_sources, incomplete_sources, load_source
+from mynas.sources import Discovery, Source, discover_sources, load_source
 
 VERBOSE_DESTS = ("verbose", "verbose_backup", "verbose_sub")
 
@@ -40,7 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_verbose(parser, "verbose")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="show backup IDs for --source and mark inactive backups")
-    commands.add_parser("check", help="check settings against the template and verify excludes")
+    commands.add_parser("check", help="check settings and excludes, and show inactive sources")
 
     run = commands.add_parser(
         "backup", help="show backup IDs, or back up --source / --all in SOURCES order"
@@ -139,10 +139,16 @@ def run_backup(
     return code
 
 
+def print_unlisted(found: Discovery) -> None:
+    for name in found.inactive:
+        print(f"  {name} (inactive)")
+    for name, missing in found.incomplete:
+        print(f"warning {name}: missing {', '.join(missing)}")
+
+
 def cmd_list(cfg: Config) -> int:
     try:
-        inactive = inactive_sources(cfg)
-        incomplete = incomplete_sources(cfg)
+        found = discover_sources(cfg)
     except OSError as err:
         print(f"cannot list sources: {err}", file=sys.stderr)
         return 2
@@ -150,10 +156,7 @@ def cmd_list(cfg: Config) -> int:
     print("Backups")
     for name in cfg.sources:
         print(f"  {name}")
-    for name in inactive:
-        print(f"  {name} (inactive)")
-    for name, missing in incomplete:
-        print(f"warning {name}: missing {', '.join(missing)}")
+    print_unlisted(found)
     return 0
 
 
@@ -195,7 +198,15 @@ def cmd_check(config_path: Path) -> int:
         else:
             print(f"ok      {name} ({source.owner}): {source.origin} -> {source.destination}")
             for path in source.exclude_files:
-                print(f"ok      {path}")
+                print(f"  ok      {path}")
+    try:
+        found = discover_sources(cfg)
+    except OSError as err:
+        print(f"cannot list sources: {err}", file=sys.stderr)
+        return 1
+    if found.inactive or found.incomplete:
+        print()
+        print_unlisted(found)
     return 0 if ok else 1
 
 
