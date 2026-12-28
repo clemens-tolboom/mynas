@@ -139,9 +139,9 @@ def run_backup(
     return code
 
 
-def print_unlisted(found: Discovery) -> None:
+def print_unlisted(found: Discovery, *, inactive_prefix: str) -> None:
     for name in found.inactive:
-        print(f"  {name} (inactive)")
+        print(f"{inactive_prefix}{name} (inactive)")
     for name, missing in found.incomplete:
         print(f"warning {name}: missing {', '.join(missing)}")
 
@@ -156,7 +156,7 @@ def cmd_list(cfg: Config) -> int:
     print("Backups")
     for name in cfg.sources:
         print(f"  {name}")
-    print_unlisted(found)
+    print_unlisted(found, inactive_prefix="  ")
     return 0
 
 
@@ -198,7 +198,10 @@ def cmd_check(config_path: Path) -> int:
         else:
             print(f"ok      {name} ({source.owner}): {source.origin} -> {source.destination}")
             for path in source.exclude_files:
-                print(f"  ok      {path}")
+                if path == source.excludes:
+                    print(f"ok      .../{path.name}")
+                else:
+                    print(f"ok      {path.relative_to(cfg.directory)}")
     try:
         found = discover_sources(cfg)
     except OSError as err:
@@ -206,7 +209,7 @@ def cmd_check(config_path: Path) -> int:
         return 1
     if found.inactive or found.incomplete:
         print()
-        print_unlisted(found)
+        print_unlisted(found, inactive_prefix="warn    ")
     return 0 if ok else 1
 
 

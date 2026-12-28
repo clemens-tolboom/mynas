@@ -115,13 +115,13 @@ fn list(cfg: &Config) -> ExitCode {
     for id in &cfg.sources {
         println!("  {id}");
     }
-    print_unlisted(discovered);
+    print_unlisted(discovered, "  ");
     ExitCode::SUCCESS
 }
 
-fn print_unlisted(discovered: Discovery) {
+fn print_unlisted(discovered: Discovery, inactive_prefix: &str) {
     for id in discovered.inactive {
-        println!("  {id} (inactive)");
+        println!("{inactive_prefix}{id} (inactive)");
     }
     for (id, missing) in discovered.incomplete {
         println!("warning {id}: missing {}", missing.join(", "));
@@ -154,8 +154,14 @@ fn check(cfg: &Config, path: &Path) -> ExitCode {
                     "ok      {id} ({}): {} -> {}",
                     s.owner, s.origin, s.destination
                 );
+                let folder = cfg.directory.join(id);
                 for exclude in &s.excludes {
-                    println!("  ok      {}", exclude.display());
+                    if let Ok(file) = exclude.strip_prefix(&folder) {
+                        println!("ok      .../{}", file.display());
+                    } else {
+                        let relative = exclude.strip_prefix(&cfg.directory).unwrap_or(exclude);
+                        println!("ok      {}", relative.display());
+                    }
                 }
             }
             Err(error) => {
@@ -168,7 +174,7 @@ fn check(cfg: &Config, path: &Path) -> ExitCode {
         Ok(found) => {
             if !found.inactive.is_empty() || !found.incomplete.is_empty() {
                 println!();
-                print_unlisted(found);
+                print_unlisted(found, "warn    ");
             }
         }
         Err(e) => {

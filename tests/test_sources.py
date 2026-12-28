@@ -99,7 +99,7 @@ def test_devices_share_only_the_selected_template(settings, capsys):
 
     args = ["--config", str(settings)]
     assert cli.main([*args, "check"]) == 0
-    assert capsys.readouterr().out.count(str(shared)) == 2
+    assert capsys.readouterr().out.splitlines().count("ok      templates/linux/excludes.txt") == 2
     assert cli.main([*args, "backup", "--dry-run"]) == 0
     commands = capsys.readouterr().out.splitlines()
     for command, machine in zip(commands, ("linux-a", "linux-b"), strict=True):
@@ -140,7 +140,7 @@ def test_only_listed_entries_are_eligible(settings, capsys, monkeypatch):
         "  cloud/disabled (inactive)",
     ]
     assert cli.main([*args, "check"]) == 0
-    assert capsys.readouterr().out.splitlines()[-2:] == ["", "  cloud/disabled (inactive)"]
+    assert capsys.readouterr().out.splitlines()[-2:] == ["", "warn    cloud/disabled (inactive)"]
     for action in ([], ["list"], ["search", "x"]):
         assert cli.main([*args, "backup", *action, "--source", "cloud/disabled"]) == 2
         assert "not listed in SOURCES" in capsys.readouterr().err

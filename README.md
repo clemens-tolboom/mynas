@@ -154,8 +154,9 @@ Backups
   cloud/nextcloud-alex (inactive)
 ```
 
-`mynas check` indents each active source’s exclusion files beneath it.
-It also lists inactive backups and warns about incomplete folders.
+In `mynas check`, `.../excludes.txt` belongs to the source directly above it.
+Shared files such as `templates/macos/excludes.txt` are relative to the
+folder containing `mynas.conf`. Inactive backups appear with `warn`.
 Only active backups are validated.
 
 Copy an active ID after `--source`. To enable an inactive backup, add its

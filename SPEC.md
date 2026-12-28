@@ -48,9 +48,10 @@ Empty version folders are removed.
   A valid folder containing files but missing either required file
   produces a `warning` naming the missing file. Discovery uses local files only.
 - `mynas check` validates all listed configurations and excludes locally.
-  It indents exclusion files under each source, then reports inactive IDs
-  and incomplete folders as `list` does. It skips validation of unlisted
-  sources. Their presence alone does not cause a failed check.
+  It shows `.../excludes.txt` for each source and config-relative paths
+  for shared templates. It marks inactive IDs with `warn` and reports
+  incomplete folders as `list` does. Unlisted sources are skipped during
+  validation and do not cause a failed check.
   Missing or empty optional settings from `config/dist.mynas.conf` produce a
   warning. Template values are examples and are never applied automatically.
 - `mynas backup` shows backup IDs like `mynas list` unless `--source <ID>`,

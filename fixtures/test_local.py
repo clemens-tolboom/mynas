@@ -150,17 +150,17 @@ def test_check_groups_files_and_reports_unlisted_sources(home, rust_cli):
     out, _ = compare(home, rust_cli, ["check"], 0)
     lines = out.splitlines()
     assert lines[2].startswith("ok      cloud/alice ")
-    assert lines[3] == f"  ok      {root}/cloud/alice/excludes.txt"
+    assert lines[3] == "ok      .../excludes.txt"
     assert lines[4].startswith("ok      device/mac ")
     assert lines[5:7] == [
-        f"  ok      {root}/templates/macos/excludes.txt",
-        f"  ok      {root}/device/mac/excludes.txt",
+        "ok      templates/macos/excludes.txt",
+        "ok      .../excludes.txt",
     ]
     assert lines[7].startswith("ok      cloud/bob ")
     assert lines[8:] == [
-        f"  ok      {root}/cloud/bob/excludes.txt",
+        "ok      .../excludes.txt",
         "",
-        "  device/spare (inactive)",
+        "warn    device/spare (inactive)",
         "warning device/old: missing config.conf, excludes.txt",
         "warning cloud/partial: missing excludes.txt",
     ]
