@@ -60,7 +60,7 @@ mod tests {
     fn config() -> Config {
         Settings::parse(
             Path::new("mynas.conf"),
-            "NAS_HOME_PREFIX=homes\nSOURCES=device/test",
+            "NAS_HOME=home\nSOURCES=device/test",
         )
         .unwrap()
         .validate()

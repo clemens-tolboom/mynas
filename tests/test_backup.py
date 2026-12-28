@@ -11,17 +11,16 @@ from mynas import backup
 from mynas.config import Config
 from mynas.sources import Source
 
-SETTINGS = Config(directory=Path("."), sources=("device/mac-mini",), nas_home_prefix="homes")
+SETTINGS = Config(directory=Path("."), sources=("device/mac-mini",), nas_home="home")
 SOURCE = Source(
     SETTINGS,
     "device/mac-mini",
-    "clemens",
     "clemens",
     "nas-clemens:",
     Path.home(),
     Path("device/mac-mini/excludes.txt"),
 )
-ROOT = "nas-clemens:homes/clemens/backups/device/mac-mini"
+ROOT = "nas-clemens:home/backups/device/mac-mini"
 
 
 @pytest.fixture

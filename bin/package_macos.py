@@ -70,12 +70,10 @@ def sample(home: Path) -> None:
     source = home / "cloud/photos"
     source.mkdir(parents=True)
     (home / "mynas.conf").write_text(
-        "NAS_HOME_PREFIX=homes\nSOURCES=cloud/photos\nNAS_PRUNE_COUNT=10\n"
+        "NAS_HOME=home\nSOURCES=cloud/photos\nNAS_PRUNE_COUNT=10\n"
         "NAS_PRUNE_AGE=1yr\nLOG_ENABLED=false\nLOG_VERBOSITY=0\n"
     )
-    (source / "config.conf").write_text(
-        "OWNER=Example\nNAS_ACCOUNT=demo\nNAS_REMOTE=nas:\nSOURCE_REMOTE=photos:\n"
-    )
+    (source / "config.conf").write_text("OWNER=Example\nNAS_REMOTE=nas:\nSOURCE_REMOTE=photos:\n")
     (source / "excludes.txt").write_text("*.tmp\n")
 
 
@@ -106,7 +104,7 @@ def verify(path: Path) -> None:
         work = root / "outside"
         work.mkdir()
         (home / "rclone.conf").write_text(f"[nas]\ntype = alias\nremote = {home}/nas\n")
-        target = home / "nas/homes/demo/backups/cloud/photos/versions"
+        target = home / "nas/home/backups/cloud/photos/versions"
         target.mkdir(parents=True)
         env = {"HOME": str(home), "PATH": "", "RCLONE_CONFIG": str(home / "rclone.conf")}
 
@@ -125,7 +123,7 @@ def verify(path: Path) -> None:
             raise ValueError("CLI defaults must be independent of the Finder preview")
         if run(*config, "check") != checked:
             raise ValueError("Sample configuration failed")
-        if "rclone sync photos: nas:homes/demo/" not in run(
+        if "rclone sync photos: nas:home/backups/cloud/photos/current" not in run(
             *config, "backup", "--dry-run", "--all"
         ):
             raise ValueError("Unexpected backup plan")

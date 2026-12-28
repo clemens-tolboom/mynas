@@ -24,9 +24,7 @@ def check_duplicate_notices(root: Path, rust_cli: str):
     )
     profile = root / "cloud/files"
     profile.mkdir(parents=True)
-    (profile / "config.conf").write_text(
-        "OWNER=test\nNAS_ACCOUNT=test\nNAS_REMOTE=nas:\nSOURCE_REMOTE=files:\n"
-    )
+    (profile / "config.conf").write_text("OWNER=test\nNAS_REMOTE=nas:\nSOURCE_REMOTE=files:\n")
     (profile / "excludes.txt").touch()
     config_path = root / "duplicate.conf"
     notice = "Duplicate object found in source - ignoring"
@@ -41,7 +39,7 @@ def check_duplicate_notices(root: Path, rust_cli: str):
     for cli in ([rust_cli], python):
         for level, enabled in ((0, True), (1, True), (2, True), (1, False)):
             config_path.write_text(
-                f"NAS_HOME_PREFIX=homes\nSOURCES=cloud/files\nLOG_ENABLED={str(enabled).lower()}\n"
+                f"NAS_HOME=home\nSOURCES=cloud/files\nLOG_ENABLED={str(enabled).lower()}\n"
                 f"LOG_VERBOSITY={level}\n"
             )
             state = root / f"state-{Path(cli[0]).name}-{level}-{enabled}"
@@ -85,12 +83,12 @@ def main():
     assert backup.search(device, Path("sample.txt")) == ["current", stamp]
 
     cloud = load_source(cfg, "cloud/second")
-    if cloud.origin != "family:" or cloud.destination != "nas:homes/bob/backups/cloud/second":
+    if cloud.origin != "family:" or cloud.destination != "nas:home/backups/cloud/second":
         raise RuntimeError("unexpected test source or destination")
     (root / "family/keep.tmp").write_text("Python update")
     # Keep this version for the Rust history and retention checks.
     backup.run(backup.sync_command(cloud, "20000101-000000"))
-    old = root / "nas/homes/bob/backups/cloud/second/versions/20000101-000000/keep.tmp"
+    old = root / "nas/home/backups/cloud/second/versions/20000101-000000/keep.tmp"
     assert old.read_text() == "public"
     check_duplicate_notices(root, sys.argv[1])
 

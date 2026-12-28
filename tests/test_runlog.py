@@ -37,14 +37,10 @@ def logged_config(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "AppData/Local"))
     monkeypatch.delenv("XDG_STATE_HOME", raising=False)
     path = tmp_path / "mynas.conf"
-    path.write_text(
-        "NAS_HOME_PREFIX=homes\nSOURCES=device/test\nLOG_ENABLED=true\nLOG_VERBOSITY=1\n"
-    )
+    path.write_text("NAS_HOME=home\nSOURCES=device/test\nLOG_ENABLED=true\nLOG_VERBOSITY=1\n")
     folder = tmp_path / "device/test"
     folder.mkdir(parents=True)
-    (folder / "config.conf").write_text(
-        "OWNER=test\nNAS_ACCOUNT=test\nNAS_REMOTE=nas:\nSOURCE_PATH=~\n"
-    )
+    (folder / "config.conf").write_text("OWNER=test\nNAS_REMOTE=nas:\nSOURCE_PATH=~\n")
     (folder / "excludes.txt").touch()
     return path
 

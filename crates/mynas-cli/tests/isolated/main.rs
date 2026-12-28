@@ -67,7 +67,7 @@ impl Fixture {
         let hits: Vec<_> = hits.lines().collect();
         assert_eq!(hits.len(), 3);
         assert_eq!(&hits[..2], ["current", "20000101-000000"]);
-        let base = self.0.join("nas/homes/bob/backups/cloud/second");
+        let base = self.0.join("nas/home/backups/cloud/second");
         assert_eq!(
             fs::read_to_string(base.join("versions").join(hits[2]).join("keep.tmp"))?,
             "Python update"
@@ -139,16 +139,15 @@ impl Fixture {
         // A different default file proves the CLI honors RCLONE_CONFIG.
         fs::write(root.join("rclone/rclone.conf"), "")?;
         fs::write(root.join("selected.conf"), aliases(root))?;
-        let settings =
-            "NAS_HOME_PREFIX=homes\nSOURCES=device/test,cloud/second\nLOG_ENABLED=true\n";
+        let settings = "NAS_HOME=home\nSOURCES=device/test,cloud/second\nLOG_ENABLED=true\n";
         fs::write(root.join("mynas.conf"), settings)?;
         fs::write(
             root.join("device/test/config.conf"),
-            "OWNER=Alice\nNAS_ACCOUNT=alice\nNAS_REMOTE=nas:\nSOURCE_PATH=~/local files\n",
+            "OWNER=Alice\nNAS_REMOTE=nas:\nSOURCE_PATH=~/local files\n",
         )?;
         fs::write(
             root.join("cloud/second/config.conf"),
-            "OWNER=Bob\nNAS_ACCOUNT=bob\nNAS_REMOTE=nas:\nSOURCE_REMOTE=family:\n",
+            "OWNER=Bob\nNAS_REMOTE=nas:\nSOURCE_REMOTE=family:\n",
         )?;
         fs::write(root.join("device/test/excludes.txt"), "*.tmp\n")?;
         fs::write(root.join("cloud/second/excludes.txt"), "*.private\n")?;
@@ -194,8 +193,8 @@ impl Fixture {
             "cloud/second current\n"
         );
         fs::write(root.join("mynas.conf"), settings)?;
-        let first = root.join("nas/homes/alice/backups/device/test");
-        let second = root.join("nas/homes/bob/backups/cloud/second/current");
+        let first = root.join("nas/home/backups/device/test");
+        let second = root.join("nas/home/backups/cloud/second/current");
         assert_eq!(
             fs::read_to_string(first.join("current/sample.txt"))?,
             "original"
@@ -257,7 +256,7 @@ impl Fixture {
         fs::write(first.join("current"), "not a directory")?;
         fs::write(root.join("family/after.txt"), "still ran")?;
         let output = self.command(&["backup", "--all"], 1)?;
-        assert!(output.contains("ok: family: -> nas:homes/bob/backups/cloud/second/current"));
+        assert!(output.contains("ok: family: -> nas:home/backups/cloud/second/current"));
         assert!(output.contains("pruned: cloud/second 19980101-000000"));
         assert!(!output.contains("pruned: device/test"));
         assert!(bob.join("manual").is_dir());

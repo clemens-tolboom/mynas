@@ -12,7 +12,6 @@ class Source:
     config: Config
     name: str
     owner: str
-    nas_account: str
     nas_remote: str
     origin: Path | str  # Local directory or named rclone remote.
     excludes: Path
@@ -26,8 +25,8 @@ class Source:
 
     @property
     def destination(self) -> str:
-        prefix = self.config.nas_home_prefix.rstrip("/")
-        return f"{self.nas_remote}{prefix}/{self.nas_account}/backups/{self.name}"
+        home = self.config.nas_home.rstrip("/")
+        return f"{self.nas_remote}{home}/backups/{self.name}"
 
     def check_inputs(self) -> None:
         """Check sync inputs locally without contacting either remote."""
@@ -90,7 +89,7 @@ def load_source(config: Config, name: str) -> Source:
     path, excludes = _source_files(config.directory / name)
     values = parse(path.read_text())
     local = name.startswith("device/")
-    keys = ("OWNER", "NAS_ACCOUNT", "NAS_REMOTE", "SOURCE_PATH" if local else "SOURCE_REMOTE")
+    keys = ("OWNER", "NAS_REMOTE", "SOURCE_PATH" if local else "SOURCE_REMOTE")
     require(values, keys, path)
     optional = {"EXCLUDE_TEMPLATE"} if local else set()
     unknown = values.keys() - set(keys) - optional
@@ -104,9 +103,6 @@ def load_source(config: Config, name: str) -> Source:
             raise ValueError("EXCLUDE_TEMPLATE must be macos, linux or windows")
         template_excludes = config.directory / "templates" / template / "excludes.txt"
 
-    account = values["NAS_ACCOUNT"]
-    if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", account):
-        raise ValueError("NAS_ACCOUNT must be a single account name")
     nas_remote = _remote(values, "NAS_REMOTE")
     if local:
         try:
@@ -124,7 +120,6 @@ def load_source(config: Config, name: str) -> Source:
         config=config,
         name=name,
         owner=values["OWNER"],
-        nas_account=account,
         nas_remote=nas_remote,
         origin=origin,
         excludes=excludes,

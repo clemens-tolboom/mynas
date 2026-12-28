@@ -11,12 +11,12 @@ can run the standalone mynas executable without installing rclone.
 ## Where are my device settings?
 
 These are the live paths under Clemens’s home folder. The repository’s
-`config/` folder holds examples. Clemens’s actual NAS remote is `nas:`.
+`config/` folder holds examples. Clemens’s NAS remote is `nas-clemens:`.
 
 | File under `~/.config/` | Purpose |
 | --- | --- |
 | `mynas/mynas.conf` | Enabled sources, retention and logging |
-| `mynas/device/mac-mini/config.conf` | Owner, NAS account, remote and source folder |
+| `mynas/device/mac-mini/config.conf` | Owner, NAS remote and source folder |
 | `mynas/device/mac-mini/excludes.txt` | Mac mini exclusions |
 | `mynas/templates/macos/excludes.txt` | Shared macOS exclusions |
 | `rclone/rclone.conf` | Private logins and tokens. Keep this file on the mini. |
@@ -37,7 +37,7 @@ dev="$kit/mynas/device/macbook-air"
 mkdir -p "$dev" "$kit/mynas/templates/macos"
 cp "$src/templates/macos/excludes.txt" "$kit/mynas/templates/macos/"
 cp "$src/device/mac-mini/excludes.txt" "$dev/"
-cp dist/mynas-0.1.14-macos-arm64.tar.gz{,.sha256} "$kit/"
+cp dist/mynas-0.1.19-macos-arm64.tar.gz{,.sha256} "$kit/"
 ```
 
 Write the settings explicitly so none of Clemens’s cloud sources carry over.
@@ -45,7 +45,7 @@ These retention and logging values match the Mac mini.
 
 ```sh
 cat > "$kit/mynas/mynas.conf" <<'EOF'
-NAS_HOME_PREFIX=homes
+NAS_HOME=home
 SOURCES=device/macbook-air
 NAS_PRUNE_COUNT=1000
 NAS_PRUNE_AGE=3yr
@@ -55,7 +55,6 @@ EOF
 
 cat > "$dev/config.conf" <<'EOF'
 OWNER=saskia
-NAS_ACCOUNT=saskia
 NAS_REMOTE=nas-saskia:
 SOURCE_PATH=~
 EXCLUDE_TEMPLATE=macos
@@ -93,7 +92,7 @@ The listing should show `nas-saskia:` and only her intended remotes.
 
 The file stores paths to SSH files. Saskia needs her own private key
 on the Air and its public key authorized on the NAS. Never copy Clemens’s
-private key. Changing `OWNER` or `NAS_ACCOUNT` alone does not change the login.
+private key. The SFTP login determines whose home folder is used.
 
 ### Optional cloud accounts
 
@@ -119,7 +118,7 @@ a folder named `mynas-saskia` on an encrypted USB drive.
 
 - `mynas/`
 - `rclone.conf` containing only Saskia’s remotes
-- `mynas-0.1.14-macos-arm64.tar.gz` and its `.sha256` file
+- `mynas-0.1.19-macos-arm64.tar.gz` and its `.sha256` file
 
 Keep the staging folder outside both home backups. It contains
 credentials. Never commit it, email it or paste its contents into chat.
@@ -135,13 +134,13 @@ kit="/Volumes/Transfer/mynas-saskia"
 cd "$kit"
 printenv XDG_CONFIG_HOME RCLONE_CONFIG || true
 for path_to_check in ~/.config/mynas ~/.config/rclone/rclone.conf \
-    ~/.local/share/mynas/0.1.14 ~/.local/bin/mynas-rs
+    ~/.local/share/mynas/0.1.19 ~/.local/bin/mynas-rs
 do
     if [ -e "$path_to_check" ] || [ -L "$path_to_check" ]; then
         echo "Already exists: $path_to_check"
     fi
 done
-shasum -a 256 -c mynas-0.1.14-macos-arm64.tar.gz.sha256
+shasum -a 256 -c mynas-0.1.19-macos-arm64.tar.gz.sha256
 ```
 
 Continue only if the checksum says `OK` and there are no existing paths
@@ -150,10 +149,10 @@ or overrides. Keep existing files and merge settings deliberately.
 ```sh
 umask 077
 mkdir -p ~/.local/bin ~/.local/share/mynas ~/.config ~/.config/rclone
-mkdir ~/.local/share/mynas/0.1.14
-tar -xzf mynas-0.1.14-macos-arm64.tar.gz --strip-components 1 \
-    -C ~/.local/share/mynas/0.1.14
-ln -s ../share/mynas/0.1.14/mynas ~/.local/bin/mynas-rs
+mkdir ~/.local/share/mynas/0.1.19
+tar -xzf mynas-0.1.19-macos-arm64.tar.gz --strip-components 1 \
+    -C ~/.local/share/mynas/0.1.19
+ln -s ../share/mynas/0.1.19/mynas ~/.local/bin/mynas-rs
 mkdir ~/.config/mynas
 cp -Rn mynas/. ~/.config/mynas/
 cp -n rclone.conf ~/.config/rclone/rclone.conf
@@ -164,7 +163,7 @@ chmod 600 ~/.config/rclone/rclone.conf
 
 From the Air, use `sftp saskia@YOUR-NAS-HOST` with the actual host and
 login. Verify the host fingerprint with the NAS administrator before
-accepting it. Run `pwd`, `ls homes/saskia` and `bye`. Confirm that this
+accepting it. Run `pwd`, `ls home` and `bye`. Confirm that this
 relative path points to Saskia’s writable home. If it resolves elsewhere,
 stop and check the [NAS layout](RCLONE.md#nas-over-sftp).
 
@@ -177,7 +176,7 @@ cd ~
 ```
 
 Expect only `device/macbook-air`, Saskia’s home as input, both exclusion
-files and `nas-saskia:homes/saskia/backups/device/macbook-air/current`.
+files and `nas-saskia:home/backups/device/macbook-air/current`.
 These checks are local. They cannot verify credentials or write access.
 The printed `rclone sync` command would write data if executed.
 
@@ -199,7 +198,6 @@ with these values and an `excludes.txt` beside it.
 
 ```ini
 OWNER=saskia
-NAS_ACCOUNT=saskia
 NAS_REMOTE=nas-saskia:
 SOURCE_REMOTE=nextcloud-saskia:
 ```
@@ -261,4 +259,4 @@ mynas-rs backup --source cloud/google-drive-clemens
 
 Check the [new log entries](README.md#watch-a-backup) for duplicate
 notices. Open the renamed files and check both folders on the NAS under
-`nas:homes/clemens/backups/cloud/google-drive-clemens/current/`.
+`nas-clemens:home/backups/cloud/google-drive-clemens/current/`.

@@ -103,13 +103,12 @@ Check where this login starts and whether you can list the account folder.
 
 ```sh
 rclone lsd nas-alex:
-rclone lsd nas-alex:homes/alex
+rclone lsd nas-alex:home
 ```
 
-With `NAS_HOME_PREFIX=homes` and `NAS_ACCOUNT=alex`, mynas uses
-`nas-alex:homes/alex`. SFTP resolves that path from the login's starting
-folder. If you already land in `/homes`, the result could be
-`/homes/homes/alex`. Verify the exact path before syncing.
+With `NAS_HOME=home`, mynas uses `nas-alex:home`. The NAS resolves
+`home` for the user signed in through that SFTP remote.
+Check that you see the intended user's folders before syncing.
 [`lsd`](https://rclone.org/commands/rclone_lsd/) lists subfolders only.
 An empty result can be normal. It doesn't test write access.
 
@@ -152,7 +151,6 @@ Save these lines in `~/.config/mynas/cloud/nextcloud-alex/config.conf`.
 
 ```ini
 OWNER=alex
-NAS_ACCOUNT=alex
 NAS_REMOTE=nas-alex:
 SOURCE_REMOTE=nextcloud-alex:
 ```
@@ -177,5 +175,5 @@ pixi run mynas backup --source cloud/nextcloud-alex --dry-run
 ```
 
 The preview should read from `nextcloud-alex:` and write to
-`nas-alex:homes/alex/backups/cloud/nextcloud-alex/current`. Once you've
+`nas-alex:home/backups/cloud/nextcloud-alex/current`. Once you've
 verified both accounts, omit `--dry-run` to back up the cloud files.

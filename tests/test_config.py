@@ -10,7 +10,7 @@ SAMPLE = """
 # comment
 
 SOURCES=device/mac-mini, cloud/gdrive-alice
-NAS_HOME_PREFIX=homes
+NAS_HOME=home
 """
 
 
@@ -20,7 +20,7 @@ def test_load_sample(tmp_path: Path):
     cfg = config.load(path)
     assert cfg.directory == tmp_path
     assert cfg.sources == ("device/mac-mini", "cloud/gdrive-alice")
-    assert cfg.nas_home_prefix == "homes"
+    assert cfg.nas_home == "home"
     assert cfg.log_enabled is False
     assert cfg.log_verbosity == 0
 
@@ -37,7 +37,7 @@ def test_multiline_sources_match_single_line(tmp_path):
     original = config.load(path)
     path.write_text(
         "SOURCES=  \n    device/mac-mini\n\n    # cloud/paused\n"
-        "\tcloud/gdrive-alice\nNAS_HOME_PREFIX=homes\n"
+        "\tcloud/gdrive-alice\nNAS_HOME=home\n"
     )
     assert config.load(path) == original
 
@@ -52,7 +52,7 @@ def test_invalid_logging_setting(tmp_path: Path, setting: str):
 
 def test_missing_sources(tmp_path):
     with pytest.raises(ValueError, match="SOURCES"):
-        config.from_values({"NAS_HOME_PREFIX": "homes"}, tmp_path / "mynas.conf")
+        config.from_values({"NAS_HOME": "home"}, tmp_path / "mynas.conf")
 
 
 @pytest.mark.parametrize(

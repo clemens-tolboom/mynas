@@ -9,7 +9,7 @@ from mynas import __version__, backup, cli, config
 
 REQUIRED_CONF = """
 SOURCES=device/mac-mini
-NAS_HOME_PREFIX=homes
+NAS_HOME=home
 """
 
 PRUNE_CONF = REQUIRED_CONF + "NAS_PRUNE_COUNT=1000\nNAS_PRUNE_AGE=3yr\n"
@@ -22,7 +22,7 @@ def write_conf(tmp_path: Path, text: str = CONF) -> Path:
     folder = tmp_path / "device/mac-mini"
     folder.mkdir(parents=True)
     (folder / "config.conf").write_text(
-        f"OWNER=clemens\nNAS_ACCOUNT=clemens\nNAS_REMOTE=nas-clemens:\nSOURCE_PATH={tmp_path}\n"
+        f"OWNER=clemens\nNAS_REMOTE=nas-clemens:\nSOURCE_PATH={tmp_path}\n"
     )
     (folder / "excludes.txt").write_text("*.tmp\n")
     return path
@@ -47,7 +47,7 @@ def test_reject_short_version_flag(capsys):
 def test_list_keeps_run_order_and_marks_inactive(tmp_path: Path, capsys, monkeypatch):
     # Neither enabled source has files yet. The Mac mini has both files but is inactive.
     conf = write_conf(
-        tmp_path, "NAS_HOME_PREFIX=homes\nSOURCES=device/laptop, cloud/work\nLOG_ENABLED=true\n"
+        tmp_path, "NAS_HOME=home\nSOURCES=device/laptop, cloud/work\nLOG_ENABLED=true\n"
     )
     monkeypatch.setattr(cli, "open_log", lambda: pytest.fail("unexpected log"))
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: pytest.fail("unexpected process"))
@@ -64,7 +64,7 @@ def test_list_keeps_run_order_and_marks_inactive(tmp_path: Path, capsys, monkeyp
 
 
 def test_list_rejects_bad_config(tmp_path: Path, capsys):
-    conf = write_conf(tmp_path, "NAS_HOME_PREFIX=homes\nSOURCES=device/laptop,device/laptop\n")
+    conf = write_conf(tmp_path, "NAS_HOME=home\nSOURCES=device/laptop,device/laptop\n")
     assert cli.main(["--config", str(conf), "list"]) == 2
     result = capsys.readouterr()
     assert result.out == ""
@@ -72,9 +72,7 @@ def test_list_rejects_bad_config(tmp_path: Path, capsys):
 
 
 def test_backup_without_flags_lists_ids(tmp_path: Path, capsys, monkeypatch):
-    conf = write_conf(
-        tmp_path, "NAS_HOME_PREFIX=homes\nSOURCES=device/mac-mini\nLOG_ENABLED=true\n"
-    )
+    conf = write_conf(tmp_path, "NAS_HOME=home\nSOURCES=device/mac-mini\nLOG_ENABLED=true\n")
     laptop = tmp_path / "device/laptop"
     laptop.mkdir()
     (laptop / "config.conf").write_text("OWNER=alex\n")
@@ -93,11 +91,11 @@ def test_backup_without_flags_lists_ids(tmp_path: Path, capsys, monkeypatch):
 
 
 def test_backup_all_runs_every_source(tmp_path: Path, capsys, monkeypatch):
-    conf = write_conf(tmp_path, "NAS_HOME_PREFIX=homes\nSOURCES=device/mac-mini, device/laptop\n")
+    conf = write_conf(tmp_path, "NAS_HOME=home\nSOURCES=device/mac-mini, device/laptop\n")
     laptop = tmp_path / "device/laptop"
     laptop.mkdir(parents=True)
     (laptop / "config.conf").write_text(
-        f"OWNER=alex\nNAS_ACCOUNT=alex\nNAS_REMOTE=nas-alex:\nSOURCE_PATH={tmp_path}\n"
+        f"OWNER=alex\nNAS_REMOTE=nas-alex:\nSOURCE_PATH={tmp_path}\n"
     )
     (laptop / "excludes.txt").write_text("*.tmp\n")
     calls = []
@@ -106,8 +104,8 @@ def test_backup_all_runs_every_source(tmp_path: Path, capsys, monkeypatch):
 
     assert cli.main(["--config", str(conf), "backup", "--all"]) == 0
     assert len(calls) == 2
-    assert "nas-clemens:homes/clemens/backups/device/mac-mini/current" in calls[0]
-    assert "nas-alex:homes/alex/backups/device/laptop/current" in calls[1]
+    assert "nas-clemens:home/backups/device/mac-mini/current" in calls[0]
+    assert "nas-alex:home/backups/device/laptop/current" in calls[1]
 
 
 def test_backup_all_conflicts_with_source(tmp_path: Path, capsys, monkeypatch):
@@ -134,7 +132,7 @@ def test_dry_run_prints_command(tmp_path: Path, capsys):
 
     assert code == 0
     assert out.startswith("rclone sync ")
-    assert "nas-clemens:homes/clemens/backups/device/mac-mini/current" in out
+    assert "nas-clemens:home/backups/device/mac-mini/current" in out
     assert "--backup-dir" in out
     assert "/versions/" in out
     assert str(tmp_path / "device/mac-mini/excludes.txt") in out
@@ -312,7 +310,7 @@ def test_check_missing(tmp_path: Path, capsys):
 
 def test_check_invalid_config(tmp_path: Path, capsys):
     conf = tmp_path / "mynas.conf"
-    conf.write_text("NAS_HOME_PREFIX=homes\n")
+    conf.write_text("NAS_HOME=home\n")
     code = cli.main(["--config", str(conf), "check"])
     out = capsys.readouterr().out
     assert code == 1

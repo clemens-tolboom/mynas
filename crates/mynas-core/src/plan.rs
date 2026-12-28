@@ -97,7 +97,7 @@ mod tests {
         let source = Source {
             owner: "alice".into(),
             origin: Origin::Cloud("alice:".into()),
-            destination: "nas:homes/alice/backups/cloud/drive".into(),
+            destination: "nas:home/backups/cloud/drive".into(),
             excludes: vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")],
         };
         let zone = TimeZone::get("Europe/Amsterdam").unwrap();
@@ -121,7 +121,7 @@ mod tests {
         let source = Source {
             owner: "alice".into(),
             origin: Origin::Device(root.into()),
-            destination: "nas:homes/alice/backups/device/mac".into(),
+            destination: "nas:home/backups/device/mac".into(),
             excludes: vec![root.join("Cargo.toml")],
         };
         let log = root.join("missing/logs/mynas.log");
@@ -129,7 +129,7 @@ mod tests {
         let args = source.sync_plan_at(&now, Some(&log)).unwrap().arguments(3);
         assert_eq!(
             args[5],
-            "nas:homes/alice/backups/device/mac/versions/20261223-123456"
+            "nas:home/backups/device/mac/versions/20261223-123456"
         );
         assert_eq!(
             &args[8..],

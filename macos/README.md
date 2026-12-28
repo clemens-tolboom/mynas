@@ -17,7 +17,10 @@ When logging is enabled, `./mynas check` shows the log path. It defaults to
 `~/.local/state/mynas/mynas.log`. An absolute `XDG_STATE_HOME` replaces
 `~/.local/state`. Earlier logs under `~/Library/Logs/mynas/` stay in place.
 
-For a new setup, edit a copy of `config/dist.mynas.conf`. Under `SOURCES=`,
+For a new setup, edit a copy of `config/dist.mynas.conf`.
+Set `NAS_HOME=home` when each SFTP login sees its own `home/` folder.
+Verify that each `NAS_REMOTE` logs in as the intended person.
+Under `SOURCES=`,
 indent one ID per line without commas. Use `#` to disable a line.
 Each ID needs a folder beside mynas.conf containing
 config.conf and excludes.txt. For example, for `SOURCES=device/mac`, create
@@ -26,8 +29,7 @@ config.conf and excludes.txt. For example, for `SOURCES=device/mac`, create
 
 ```ini
 OWNER=Example
-NAS_ACCOUNT=demo
-NAS_REMOTE=nas:
+NAS_REMOTE=nas-example:
 SOURCE_PATH=~/Documents
 EXCLUDE_TEMPLATE=macos
 ```

@@ -67,7 +67,7 @@ impl Config {
         } else {
             "SOURCE_REMOTE"
         };
-        let required = ["OWNER", "NAS_ACCOUNT", "NAS_REMOTE", location];
+        let required = ["OWNER", "NAS_REMOTE", location];
         raw.require(&required)?;
         let v = raw.values;
         let unknown: Vec<_> = v
@@ -99,10 +99,6 @@ impl Config {
         }
         excludes.push(folder.join(FILES[1]));
 
-        let account = &v["NAS_ACCOUNT"];
-        if !valid_account(account) {
-            return Err(Invalid("NAS_ACCOUNT must be a single account name".into()));
-        }
         let nas = &v["NAS_REMOTE"];
         check_remote("NAS_REMOTE", nas)?;
         let origin = if local {
@@ -117,17 +113,17 @@ impl Config {
             }
             Origin::Cloud(remote.clone())
         };
-        let prefix = self.nas_home_prefix.trim_end_matches('/');
+        let home = self.nas_home.trim_end_matches('/');
         Ok(Source {
             owner: v["OWNER"].clone(),
             origin,
             excludes,
-            destination: format!("{nas}{prefix}/{account}/backups/{name}"),
+            destination: format!("{nas}{home}/backups/{name}"),
         })
     }
 }
 
-fn valid_account(name: &str) -> bool {
+fn valid_remote_name(name: &str) -> bool {
     name.bytes()
         .next()
         .is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_')
@@ -137,7 +133,7 @@ fn valid_account(name: &str) -> bool {
 }
 
 fn check_remote(key: &str, remote: &str) -> Result<()> {
-    if !remote.strip_suffix(':').is_some_and(valid_account) {
+    if !remote.strip_suffix(':').is_some_and(valid_remote_name) {
         return Err(Invalid(format!(
             "{key} must name an rclone remote ending in ':'"
         )));

@@ -76,7 +76,7 @@ pub(super) fn check(parent: &Fixture) -> Result<()> {
 
         // A failure remains visible at NOTICE and is recorded in the user log.
         let fixture = setup(parent, 0, true)?;
-        let base = fixture.0.join("nas/homes/test/backups/device/test");
+        let base = fixture.0.join("nas/home/backups/device/test");
         fs::create_dir_all(&base)?;
         fs::write(base.join("current"), "blocking file")?;
         let output = command(&fixture, python)?
@@ -140,12 +140,12 @@ fn setup(parent: &Fixture, level: u8, enabled: bool) -> Result<Fixture> {
     fs::write(
         root.join("mynas.conf"),
         format!(
-            "NAS_HOME_PREFIX=homes\nSOURCES=device/test\nLOG_ENABLED={enabled}\nLOG_VERBOSITY={level}\n"
+            "NAS_HOME=home\nSOURCES=device/test\nLOG_ENABLED={enabled}\nLOG_VERBOSITY={level}\n"
         ),
     )?;
     fs::write(
         root.join("device/test/config.conf"),
-        "OWNER=Test\nNAS_ACCOUNT=test\nNAS_REMOTE=nas:\nSOURCE_PATH=~/files\n",
+        "OWNER=Test\nNAS_REMOTE=nas:\nSOURCE_PATH=~/files\n",
     )?;
     fs::write(root.join("device/test/excludes.txt"), "")?;
     fs::write(root.join("files/sample.txt"), "new file")?;

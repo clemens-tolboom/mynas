@@ -2,6 +2,7 @@
 
 import json
 import re
+import shlex
 import subprocess
 import sys
 from datetime import datetime
@@ -39,7 +40,7 @@ def home():
         folder = root / "settings/mynas"
         folder.mkdir(parents=True)
         (folder / "mynas.conf").write_text(
-            "# Family\nNAS_HOME_PREFIX=homes/\nSOURCES=cloud/alice, device/mac,cloud/bob\n"
+            "# Family\nNAS_HOME=home/\nSOURCES=cloud/alice, device/mac,cloud/bob\n"
             "NAS_PRUNE_COUNT=0\nNAS_PRUNE_AGE=6mo\nLOG_ENABLED=true\nLOG_VERBOSITY=2\n"
         )
         for name, owner, origin in [
@@ -50,7 +51,7 @@ def home():
             profile = folder / name
             profile.mkdir(parents=True)
             (profile / "config.conf").write_text(
-                f"OWNER={owner}\nNAS_ACCOUNT={owner}\nNAS_REMOTE=nas-{owner}:\n{origin}\n"
+                f"OWNER={owner}\nNAS_REMOTE=nas-{owner}:\n{origin}\n"
             )
             (profile / "excludes.txt").write_text("*.tmp\n")
         for file in (
@@ -176,6 +177,25 @@ def test_check_groups_files_and_reports_unlisted_sources(home, rust_cli):
     ]
 
 
+def test_destination_uses_remote_home_and_ignores_owner_label(home, rust_cli):
+    root = home / "settings/mynas"
+    profile = root / "cloud/alice/config.conf"
+    profile.write_text(profile.read_text().replace("OWNER=alice", "OWNER=Family photos"))
+    plan, _ = compare(home, rust_cli, ["backup", "--all", "--dry-run"], 0)
+    for line, remote, source in zip(
+        plan.splitlines(),
+        ["nas-alice:", "nas-bob:", "nas-bob:"],
+        ["cloud/alice", "device/mac", "cloud/bob"],
+        strict=True,
+    ):
+        base = f"{remote}home/backups/{source}"
+        assert shlex.split(line)[3:6] == [
+            f"{base}/current",
+            "--backup-dir",
+            f"{base}/versions/{STAMP}",
+        ]
+
+
 def test_preview_only_selected_sources_in_config_order(home, rust_cli):
     args = ["backup", "--source=cloud/bob", "--dry-run", "--source", "cloud/alice"]
     out, _ = compare(home, rust_cli, args, 0)
@@ -185,7 +205,7 @@ def test_preview_only_selected_sources_in_config_order(home, rust_cli):
 def test_multiline_sources_preserve_order_and_skip_comments(home, rust_cli):
     path = home / "settings/mynas/mynas.conf"
     path.write_text(
-        "NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/bob\n    # device/mac\n\n"
+        "NAS_HOME=home\nSOURCES=\n    cloud/bob\n    # device/mac\n\n"
         "    cloud/alice\nLOG_VERBOSITY=1\n"
     )
     listing, _ = compare(home, rust_cli, ["list"], 0)
@@ -199,21 +219,23 @@ def test_multiline_sources_preserve_order_and_skip_comments(home, rust_cli):
 @pytest.mark.parametrize(
     "contents,status",
     [
-        ("NAS_HOME_PREFIX=homes\nSOURCES=cloud/alice\nLOG_ENABLED=", 0),
-        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/alice", 0),
-        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    # cloud/alice", 1),
-        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/alice\n    cloud/alice", 1),
-        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/../alice", 1),
-        ("NAS_HOME_PREFIX=homes\nSOURCES=\ncloud/alice", 1),
-        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/alice,cloud/bob", 1),
-        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/alice,", 1),
-        ("NAS_HOME_PREFIX=homes\nSOURCES=cloud/alice\n    cloud/bob", 1),
-        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/alice\nSOURCES=cloud/bob", 1),
-        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/alice\nLOG_ENABLED=\n    cloud/bob", 1),
-        ("NAS_HOME_PREFIX=homes\nSOURCES=device/mac,device/mac", 1),
-        ("NAS_HOME_PREFIX=homes\nSOURCES=cloud/../alice", 1),
-        ("NAS_HOME_PREFIX=../homes\nSOURCES=device/mac", 1),
-        ("NAS_HOME_PREFIX=homes\nSOURCES=device/mac\nLOG_VERBOSITY=3", 1),
+        ("NAS_HOME=home\nSOURCES=cloud/alice\nLOG_ENABLED=", 0),
+        ("NAS_HOME=home\nSOURCES=\n    cloud/alice", 0),
+        ("NAS_HOME=home\nSOURCES=\n    # cloud/alice", 1),
+        ("NAS_HOME=home\nSOURCES=\n    cloud/alice\n    cloud/alice", 1),
+        ("NAS_HOME=home\nSOURCES=\n    cloud/../alice", 1),
+        ("NAS_HOME=home\nSOURCES=\ncloud/alice", 1),
+        ("NAS_HOME=home\nSOURCES=\n    cloud/alice,cloud/bob", 1),
+        ("NAS_HOME=home\nSOURCES=\n    cloud/alice,", 1),
+        ("NAS_HOME=home\nSOURCES=cloud/alice\n    cloud/bob", 1),
+        ("NAS_HOME=home\nSOURCES=\n    cloud/alice\nSOURCES=cloud/bob", 1),
+        ("NAS_HOME=home\nSOURCES=\n    cloud/alice\nLOG_ENABLED=\n    cloud/bob", 1),
+        ("NAS_HOME=home\nSOURCES=device/mac,device/mac", 1),
+        ("NAS_HOME=home\nSOURCES=cloud/../alice", 1),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=device/mac", 1),
+        ("NAS_HOME=../home\nSOURCES=device/mac", 1),
+        ("NAS_HOME=nas:home\nSOURCES=device/mac", 1),
+        ("NAS_HOME=home\nSOURCES=device/mac\nLOG_VERBOSITY=3", 1),
         ("SOURCES=cloud/alice\nSOURCES=device/mac", 1),
         ("sources=cloud/alice", 1),
         ("bad line", 1),
@@ -244,7 +266,7 @@ def test_missing_input(home, rust_cli, file):
 @pytest.mark.parametrize(
     "setting",
     [
-        "NAS_ACCOUNT=../bad",
+        "NAS_ACCOUNT=alice",
         "NAS_REMOTE=nas:path",
         "SOURCE_REMOTE=nas-alice:",
         "OWNER=",
@@ -287,7 +309,7 @@ def test_no_fallback_to_old_names(home, rust_cli):
 
 def test_disabled_log_and_unset_defaults(home, rust_cli):
     path = home / "settings/mynas/mynas.conf"
-    path.write_text("NAS_HOME_PREFIX=homes\nSOURCES=device/mac\n")
+    path.write_text("NAS_HOME=home\nSOURCES=device/mac\n")
     out, _ = compare(home, rust_cli, ["backup", "--all", "--dry-run"], 0)
     assert "--exclude /" not in out
     assert out.endswith("--create-empty-src-dirs\n")

@@ -5,7 +5,7 @@ Backup tool around rclone. One shared library, thin entry points per device.
 ## Sources and owners
 
 A machine runs an explicit, ordered list of device and cloud backups. Each
-source has an owner, a NAS account, an rclone destination remote and an
+source has an owner, an rclone destination remote and an
 exclude file. The same machine can pull several family members' cloud accounts.
 Credentials stay in rclone.
 
@@ -16,7 +16,7 @@ examples and migration from the earlier single-device layout.
 
 - Write to the LAN NAS only. Read cloud sources through rclone.
 - Each source has its own root under
-  `<NAS_REMOTE><NAS_HOME_PREFIX>/<NAS_ACCOUNT>/backups/<kind>/<name>`.
+  `<NAS_REMOTE><NAS_HOME>/backups/<kind>/<name>`.
 - `current/` mirrors the source root.
 - `versions/<stamp>/` holds previous copies of changed or deleted files.
 
@@ -79,7 +79,8 @@ stores only a path in `~/Library/Application Support/mynas/preview.json`.
 It defaults to `~/.config/mynas/mynas.conf` and passes the selected path to
 the bundled CLI with `--config`. Neither CLI reads the app's pointer.
 
-- `NAS_HOME_PREFIX` names the parent of the account directories, e.g. `homes`.
+- `NAS_HOME` is the path each login uses for its own folder, e.g. `home`.
+  The remote selects the login. `OWNER` is a label in the check report.
 - `SOURCES` lists unique `device/name` and `cloud/name` IDs in run order.
   Use a comma-separated list on one line or put `SOURCES=` on its own
   followed by one indented ID per line without commas. Blank lines and
@@ -94,7 +95,7 @@ the bundled CLI with `--config`. Neither CLI reads the app's pointer.
   and `-vvvv` all request DEBUG.
 
 The directory for each listed source contains `config.conf` and `excludes.txt`.
-Each `config.conf` sets `OWNER`, `NAS_ACCOUNT`, `NAS_REMOTE` and either
+Each `config.conf` sets `OWNER`, `NAS_REMOTE` and either
 `SOURCE_PATH` for a device or `SOURCE_REMOTE` for a cloud account.
 
 ## Backup logs

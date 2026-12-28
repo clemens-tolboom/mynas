@@ -25,7 +25,7 @@ TEMPLATE_PATH = Path(__file__).with_name("dist.mynas.conf")
 if not TEMPLATE_PATH.is_file():
     TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "config" / "dist.mynas.conf"
 
-REQUIRED = ("NAS_HOME_PREFIX", "SOURCES")
+REQUIRED = ("NAS_HOME", "SOURCES")
 SOURCE_ID = re.compile(r"(device|cloud)/[a-z0-9][a-z0-9-]*")
 
 AGE_UNITS = {"d": 1, "w": 7, "mo": 30, "yr": 365}
@@ -35,7 +35,7 @@ AGE_UNITS = {"d": 1, "w": 7, "mo": 30, "yr": 365}
 class Config:
     directory: Path
     sources: tuple[str, ...]
-    nas_home_prefix: str
+    nas_home: str
     nas_prune_count: int | None = None
     nas_prune_age_days: int | None = None
     log_enabled: bool = False
@@ -110,9 +110,9 @@ def missing_optional_settings(values: dict[str, str]) -> list[str]:
 def from_values(values: dict[str, str], path: Path) -> Config:
     """Validate parsed settings and build the runtime config."""
     require(values, REQUIRED, path)
-    prefix = values["NAS_HOME_PREFIX"]
-    if ":" in prefix or "\\" in prefix or ".." in prefix.split("/"):
-        raise ValueError("invalid NAS_HOME_PREFIX")
+    home = values["NAS_HOME"]
+    if ":" in home or "\\" in home or ".." in home.split("/"):
+        raise ValueError("invalid NAS_HOME")
 
     count_raw = values.get("NAS_PRUNE_COUNT")
     if count_raw and not count_raw.isdecimal():
@@ -127,7 +127,7 @@ def from_values(values: dict[str, str], path: Path) -> Config:
     return Config(
         directory=path.parent,
         sources=parse_sources(values["SOURCES"]),
-        nas_home_prefix=prefix,
+        nas_home=home,
         nas_prune_count=int(count_raw) if count_raw else None,
         nas_prune_age_days=parse_age(age_raw) if age_raw else None,
         log_enabled=enabled == "true",

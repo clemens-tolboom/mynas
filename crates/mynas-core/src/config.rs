@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::{env, fmt, fs, io};
 
-const REQUIRED: [&str; 2] = ["NAS_HOME_PREFIX", "SOURCES"];
+const REQUIRED: [&str; 2] = ["NAS_HOME", "SOURCES"];
 const TEMPLATE: &str = include_str!("../../../config/dist.mynas.conf");
 
 #[derive(Debug)]
@@ -63,7 +63,7 @@ pub fn default_path() -> Result<PathBuf> {
 pub struct Config {
     pub directory: PathBuf,
     pub sources: Vec<String>,
-    pub nas_home_prefix: String,
+    pub nas_home: String,
     pub nas_prune_count: Option<u64>,
     pub nas_prune_age_days: Option<u64>,
     pub log_enabled: bool,
@@ -157,9 +157,9 @@ impl Settings {
 
     pub fn validate(&self) -> Result<Config> {
         self.require(&REQUIRED)?;
-        let prefix = &self.values["NAS_HOME_PREFIX"];
-        if prefix.contains([':', '\\']) || prefix.split('/').any(|s| s == "..") {
-            return Err(Invalid("invalid NAS_HOME_PREFIX".into()));
+        let home = &self.values["NAS_HOME"];
+        if home.contains([':', '\\']) || home.split('/').any(|s| s == "..") {
+            return Err(Invalid("invalid NAS_HOME".into()));
         }
         let count = self
             .get("NAS_PRUNE_COUNT")
@@ -194,7 +194,7 @@ impl Settings {
         Ok(Config {
             directory: self.path.parent().unwrap_or(Path::new("")).into(),
             sources: sources.into_iter().map(str::to_owned).collect(),
-            nas_home_prefix: prefix.clone(),
+            nas_home: home.clone(),
             nas_prune_count: count,
             nas_prune_age_days: self.get("NAS_PRUNE_AGE").map(age_days).transpose()?,
             log_enabled,
@@ -239,18 +239,18 @@ fn age_days(text: &str) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const BASE: &str = "# demo\nNAS_HOME_PREFIX=homes\nSOURCES=cloud/alice, device/mac-2\n";
+    const BASE: &str = "# demo\nNAS_HOME=home\nSOURCES=cloud/alice, device/mac-2\n";
     fn settings(extra: &str) -> Settings {
         Settings::parse(Path::new("config/mynas.conf"), &format!("{BASE}{extra}")).unwrap()
     }
 
     #[test]
     fn multiline_sources_keep_order_and_stop_at_the_next_setting() {
-        let text = "SOURCES=\n    cloud/alice\n    # device/spare\n\n\tdevice/mac-2\nNAS_HOME_PREFIX=homes";
+        let text = "SOURCES=\n    cloud/alice\n    # device/spare\n\n\tdevice/mac-2\nNAS_HOME=home";
         let raw = Settings::parse(Path::new("mynas.conf"), text).unwrap();
         let cfg = raw.validate().unwrap();
         assert_eq!(cfg.sources, ["cloud/alice", "device/mac-2"]);
-        assert_eq!(cfg.nas_home_prefix, "homes");
+        assert_eq!(cfg.nas_home, "home");
     }
 
     #[test]

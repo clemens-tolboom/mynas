@@ -20,9 +20,9 @@ account. The third uses Alice's own login and NAS home.
 
 | Source | Reads from | Writes to |
 | --- | --- | --- |
-| `device/mac-mini` | `~` | `nas-clemens:homes/clemens/backups/device/mac-mini/` |
-| `cloud/gdrive-clemens` | `gdrive-clemens:` | `nas-clemens:homes/clemens/backups/cloud/gdrive-clemens/` |
-| `cloud/gdrive-alice` | `gdrive-alice:` | `nas-alice:homes/alice/backups/cloud/gdrive-alice/` |
+| `device/mac-mini` | `~` | `nas-clemens:home/backups/device/mac-mini/` |
+| `cloud/gdrive-clemens` | `gdrive-clemens:` | `nas-clemens:home/backups/cloud/gdrive-clemens/` |
+| `cloud/gdrive-alice` | `gdrive-alice:` | `nas-alice:home/backups/cloud/gdrive-alice/` |
 
 For each source, mynas waits for the sync to finish. On success it prunes that
 source's history before starting the next source. A failed sync skips pruning.
@@ -66,7 +66,7 @@ Every source requires both `config.conf` and `excludes.txt`.
 ### Shared settings in `mynas.conf`
 
 ```ini
-NAS_HOME_PREFIX=homes
+NAS_HOME=home
 NAS_PRUNE_COUNT=1000
 NAS_PRUNE_AGE=3yr
 LOG_ENABLED=true
@@ -81,9 +81,9 @@ SOURCES=
 Indent one ID per line without commas. To pause a backup, put `#` before
 its ID. Keep at least one ID active. Existing single-line lists still work.
 
-Keep `NAS_HOME_PREFIX=homes` for the existing layout. mynas passes that
-prefix to rclone without adding a leading slash. Check how each NAS remote
-resolves the path before the first sync.
+Each SFTP login sees its own `home/`. Check `rclone lsd nas-clemens:home`
+and `rclone lsd nas-alice:home` before the first sync. The two remotes
+must sign in as the intended users.
 
 Each entry must be unique and have the form `device/name` or `cloud/name`.
 Use lowercase letters, digits and hyphens for the name. The name becomes
@@ -93,7 +93,6 @@ part of the NAS path, so renaming it selects a different history.
 
 ```ini
 OWNER=clemens
-NAS_ACCOUNT=clemens
 NAS_REMOTE=nas-clemens:
 SOURCE_PATH=~
 EXCLUDE_TEMPLATE=macos
@@ -107,13 +106,11 @@ For example, `~/Documents/notes.txt` lands in
 
 ```ini
 OWNER=alice
-NAS_ACCOUNT=alice
 NAS_REMOTE=nas-alice:
 SOURCE_REMOTE=gdrive-alice:
 ```
 
 - `OWNER` identifies the person in the check report.
-- `NAS_ACCOUNT` names the folder under `homes`.
 - `NAS_REMOTE` selects the rclone login for the destination.
 - `SOURCE_REMOTE` selects the cloud account to read.
 
@@ -152,26 +149,26 @@ A missing or unreadable file blocks the affected source.
 
 ## NAS history
 
-Each source has its own mirror and dated versions. The NAS layout for the
-example is shown below.
+Each source has its own mirror and dated versions. The paths below show
+the view through each person's SFTP login.
 
 ```text
-homes/
-├── clemens/backups/
-│   ├── device/mac-mini/
-│   │   ├── current/
-│   │   └── versions/<stamp>/
-│   └── cloud/gdrive-clemens/
-│       ├── current/
-│       └── versions/<stamp>/
-└── alice/backups/
-    └── cloud/gdrive-alice/
-        ├── current/
-        └── versions/<stamp>/
+nas-clemens:home/backups/
+├── device/mac-mini/
+│   ├── current/
+│   └── versions/<stamp>/
+└── cloud/gdrive-clemens/
+    ├── current/
+    └── versions/<stamp>/
+
+nas-alice:home/backups/
+└── cloud/gdrive-alice/
+    ├── current/
+    └── versions/<stamp>/
 ```
 
 The previous Mac layout was `homes/clemens/backups/device-mac-mini/`.
-The new layout uses `homes/clemens/backups/device/mac-mini/`. mynas does
+The new layout uses `nas-clemens:home/backups/device/mac-mini/`. mynas does
 not move, delete or import the old tree. To retain that history, plan any
 move of `current/` and `versions/` separately before the first new sync.
 
@@ -191,11 +188,11 @@ availability or NAS permissions. The dry run prints the sync commands only.
 
 ## Moving from the old configuration
 
-1. Use [dist.mynas.conf](config/dist.mynas.conf) as the model for
-   `mynas.conf`. Keep your prefix, retention and logging settings.
-2. Create a directory for each desired source as shown in [config](config/).
-   Move the owner and NAS account settings into its `config.conf` and choose the
-   corresponding rclone remote. The directory name replaces `DEVICE_MACHINE`.
+1. Replace `NAS_HOME_PREFIX=homes` with `NAS_HOME=home` in `mynas.conf`.
+   Keep your retention and logging settings.
+2. Remove `NAS_ACCOUNT` from each source's `config.conf`. Set `NAS_REMOTE`
+   to that person's SFTP remote. Verify that `home/backups/` shows the
+   expected history before syncing. The change does not move files.
 3. If using the Mac example, install both `templates/macos/excludes.txt` and
    `device/mac-mini/excludes.txt`. Keep any personal rules in the device
    file. Review the cloud exclusions separately.

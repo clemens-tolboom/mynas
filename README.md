@@ -52,12 +52,12 @@ See [rclone in a nutshell](RCLONE.md) to name a remote, set it up with
 `rclone config` or inspect it with `rclone config redacted`. The guide
 covers SFTP, Nextcloud and Google Drive. Keep credentials in rclone.
 
-We'll use `nas-alex:` for the NAS connection and `homes/alex` for the
+We'll use `nas-alex:` for the NAS connection and `home` for the
 account folder. Replace these examples throughout with your own values.
 Check that you can see the expected folders before continuing.
 
 ```sh
-rclone lsd nas-alex:homes/alex
+rclone lsd nas-alex:home
 ```
 
 You also need permission to write there. For version history, the NAS remote
@@ -81,7 +81,7 @@ exit with Ctrl+X.
 **`~/.config/mynas/mynas.conf`** controls which backups run.
 
 ```ini
-NAS_HOME_PREFIX=homes
+NAS_HOME=home
 SOURCES=device/laptop-docs
 NAS_PRUNE_COUNT=1000
 NAS_PRUNE_AGE=3yr
@@ -94,7 +94,6 @@ folder to the NAS. Keep the colon at the end of the remote name.
 
 ```ini
 OWNER=alex
-NAS_ACCOUNT=alex
 NAS_REMOTE=nas-alex:
 SOURCE_PATH=~/Documents
 ```
@@ -112,7 +111,7 @@ pixi run mynas backup --source device/laptop-docs --dry-run
 
 In the `check` output, look for your Documents folder on the left of the
 arrow and the intended NAS account on the right. With the example settings,
-the destination is `nas-alex:homes/alex/backups/device/laptop-docs`.
+the destination is `nas-alex:home/backups/device/laptop-docs`.
 
 **Use a dedicated destination.** [Sync](https://rclone.org/commands/rclone_sync/)
 can replace or remove files in `current/` to match the source. Stop if the
@@ -127,7 +126,7 @@ pixi run mynas backup --source device/laptop-docs
 
 Wait for `ok:`. Open the NAS in your file manager and check a file you know.
 For example, `~/Documents/notes.txt` should appear at
-`homes/alex/backups/device/laptop-docs/current/notes.txt`.
+`home/backups/device/laptop-docs/current/notes.txt`.
 
 **First run shows `directory not found`?** When rclone checks for older
 copies, it may report this because `versions/` doesn't exist yet. Confirm

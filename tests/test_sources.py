@@ -17,7 +17,7 @@ ORDER = ("cloud/alice-drive", "device/mac-mini", "cloud/clemens-drive")
 @pytest.fixture
 def settings(tmp_path: Path) -> Path:
     path = tmp_path / "mynas.conf"
-    path.write_text(f"NAS_HOME_PREFIX=homes\nSOURCES={','.join(ORDER)}\n")
+    path.write_text(f"NAS_HOME=home\nSOURCES={','.join(ORDER)}\n")
     for name in (*ORDER, "cloud/disabled"):
         profile = tmp_path / name
         profile.mkdir(parents=True)
@@ -29,7 +29,7 @@ def settings(tmp_path: Path) -> Path:
         else:
             location = f"SOURCE_REMOTE={profile.name}:"
         (profile / "config.conf").write_text(
-            f"OWNER={owner}\nNAS_ACCOUNT={owner}\nNAS_REMOTE=nas-{owner}:\n{location}\n"
+            f"OWNER={owner}\nNAS_REMOTE=nas-{owner}:\n{location}\n"
         )
         (profile / "excludes.txt").write_text("*.tmp\n")
     return path
@@ -47,7 +47,7 @@ def test_preview_routes_each_source(settings, capsys, monkeypatch):
         "clemens-drive:",
     ]
     for cmd, name, owner in zip(commands, ORDER, ("alice", "clemens", "clemens"), strict=True):
-        base = f"nas-{owner}:homes/{owner}/backups/{name}"
+        base = f"nas-{owner}:home/backups/{name}"
         assert cmd[3] == f"{base}/current"
         assert cmd[cmd.index("--backup-dir") + 1].startswith(f"{base}/versions/")
         assert cmd[cmd.index("--exclude-from") + 1] == str(settings.parent / name / "excludes.txt")
@@ -84,7 +84,7 @@ def test_new_config_never_uses_old_excludes(settings):
 
 def test_devices_share_only_the_selected_template(settings, capsys):
     root = settings.parent
-    settings.write_text("NAS_HOME_PREFIX=homes\nSOURCES=device/linux-a,device/linux-b\n")
+    settings.write_text("NAS_HOME=home\nSOURCES=device/linux-a,device/linux-b\n")
     shared = root / "templates/linux/excludes.txt"
     shared.parent.mkdir(parents=True)
     shared.write_text("*.cache\n")
@@ -92,8 +92,7 @@ def test_devices_share_only_the_selected_template(settings, capsys):
         folder = root / "device" / machine
         folder.mkdir()
         (folder / "config.conf").write_text(
-            f"OWNER=test\nNAS_ACCOUNT=test\nNAS_REMOTE=nas:\nSOURCE_PATH={root}\n"
-            "EXCLUDE_TEMPLATE=linux\n"
+            f"OWNER=test\nNAS_REMOTE=nas:\nSOURCE_PATH={root}\nEXCLUDE_TEMPLATE=linux\n"
         )
         (folder / "excludes.txt").write_text(f"/{machine}/**\n")
 
@@ -196,7 +195,7 @@ def test_list_warns_on_misnamed_files(settings, capsys):
     ("key", "value"),
     [
         ("OWNER", ""),
-        ("NAS_ACCOUNT", "../other"),
+        ("NAS_ACCOUNT", "alice"),
         ("NAS_REMOTE", "nas-alice"),
         ("NAS_REMOTE", "nas-alice:other/path"),
         ("SOURCE_REMOTE", "nas-alice:"),
@@ -272,7 +271,7 @@ def test_list_and_search_scope(settings, monkeypatch, capsys):
     assert capsys.readouterr().out.splitlines() == [f"{name} 20261201-100000" for name in ORDER]
     calls.clear()
     assert cli.main([*args, "--source", ORDER[0], "list"]) == 0
-    assert calls == ["nas-alice:homes/alice/backups/cloud/alice-drive/versions/"]
+    assert calls == ["nas-alice:home/backups/cloud/alice-drive/versions/"]
     capsys.readouterr()
     assert cli.main([*args, "--source", ORDER[2], "list", "--source", ORDER[0]]) == 0
     assert capsys.readouterr().out.splitlines() == [
@@ -283,7 +282,7 @@ def test_list_and_search_scope(settings, monkeypatch, capsys):
     calls.clear()
     assert cli.main([*args, "search", "notes.txt", "--source", ORDER[0]]) == 0
     assert capsys.readouterr().out == "current\n"
-    assert all(call.startswith("nas-alice:homes/alice/") for call in calls)
+    assert all(call.startswith("nas-alice:home/") for call in calls)
     calls.clear()
     assert cli.main([*args, "search", "../secret"]) == 2
     assert not calls
@@ -330,8 +329,8 @@ def test_local_rclone_round_trip(settings, monkeypatch, capsys, template, os_cac
 
     args = ["--config", str(settings), "backup"]
     assert cli.main([*args, "--all"]) == 0
-    alice = tmp / "nas-alice/homes/alice/backups/cloud/alice-drive"
-    clemens = tmp / "nas-clemens/homes/clemens/backups"
+    alice = tmp / "nas-alice/home/backups/cloud/alice-drive"
+    clemens = tmp / "nas-clemens/home/backups"
     assert (alice / "current/test.txt").read_text() == "alice-drive"
     assert (clemens / "device/mac-mini/current/test.txt").read_text() == "local files"
     assert not (clemens / "device/mac-mini/current" / os_cache / "data.txt").exists()
@@ -340,7 +339,7 @@ def test_local_rclone_round_trip(settings, monkeypatch, capsys, template, os_cac
     assert (alice / "current/skip-device.txt").exists()
     assert (clemens / "cloud/clemens-drive/current/test.txt").read_text() == "clemens-drive"
     assert not (alice / "current/skip.tmp").exists()
-    assert not (tmp / "nas-clemens/homes/alice").exists()
+    assert not (tmp / "nas-clemens/home/backups/cloud/alice-drive").exists()
     (tmp / "alice-drive/test.txt").write_text("changed cloud file")
     assert cli.main([*args, "--source", ORDER[0]]) == 0
     assert (alice / "current/test.txt").read_text() == "changed cloud file"
