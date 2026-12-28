@@ -17,8 +17,9 @@ When logging is enabled, `./mynas check` shows the log path. It defaults to
 `~/.local/state/mynas/mynas.log`. An absolute `XDG_STATE_HOME` replaces
 `~/.local/state`. Earlier logs under `~/Library/Logs/mynas/` stay in place.
 
-For a new setup, edit a copy of `config/dist.mynas.conf`. Replace SOURCES with
-your own source IDs. Each ID needs a folder beside mynas.conf containing
+For a new setup, edit a copy of `config/dist.mynas.conf`. Under `SOURCES=`,
+indent one ID per line without commas. Use `#` to disable a line.
+Each ID needs a folder beside mynas.conf containing
 config.conf and excludes.txt. For example, for `SOURCES=device/mac`, create
 `device/mac/config.conf` with the following settings and an empty
 `device/mac/excludes.txt`. Copy the supplied templates folder next to mynas.conf.

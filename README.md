@@ -159,9 +159,17 @@ Shared files such as `templates/macos/excludes.txt` are relative to the
 folder containing `mynas.conf`. Inactive backups appear with `warn`.
 Only active backups are validated.
 
-Copy an active ID after `--source`. To enable an inactive backup, add its
-ID to `SOURCES` in `mynas.conf` and run `pixi run mynas check`.
-Listing IDs uses only local settings.
+Copy an active ID after `--source`. For longer lists, put one indented
+ID per line under `SOURCES=` in `mynas.conf`. Backups run in that order.
+
+```ini
+SOURCES=
+    device/laptop-docs
+    # cloud/nextcloud-alex
+```
+
+Remove the `#` to enable Nextcloud, then run `pixi run mynas check`.
+Keep at least one source active. Single-line comma-separated lists still work.
 
 | I want to… | Command |
 | --- | --- |

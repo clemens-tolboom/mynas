@@ -78,7 +78,11 @@ It defaults to `~/.config/mynas/mynas.conf` and passes the selected path to
 the bundled CLI with `--config`. Neither CLI reads the app's pointer.
 
 - `NAS_HOME_PREFIX` names the parent of the account directories, e.g. `homes`.
-- `SOURCES` lists allowed `device/name` and `cloud/name` entries separated by commas.
+- `SOURCES` lists unique `device/name` and `cloud/name` IDs in run order.
+  Use a comma-separated list on one line or put `SOURCES=` on its own
+  followed by one indented ID per line without commas. Blank lines and
+  whole-line `#` comments are ignored. The next setting ends the list.
+  At least one active ID is required. Only `SOURCES` accepts multiple lines.
 - `NAS_PRUNE_COUNT` (optional) limits the number of version folders per source.
 - `NAS_PRUNE_AGE` (optional) limits version age, e.g. `3yr`.
 - `LOG_ENABLED` (optional) accepts `true` or `false`. File logging defaults to off.

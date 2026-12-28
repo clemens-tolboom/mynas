@@ -160,11 +160,13 @@ SOURCE_REMOTE=nextcloud-alex:
 Run `pixi run mynas list` from the project folder. You should see
 `cloud/nextcloud-alex (inactive)` until you enable it.
 
-Edit the existing `SOURCES` line in `~/.config/mynas/mynas.conf` to
+Edit the existing `SOURCES` setting in `~/.config/mynas/mynas.conf` to
 include the new source. Keep any other entries you still want to run.
 
 ```ini
-SOURCES=device/laptop-docs,cloud/nextcloud-alex
+SOURCES=
+    device/laptop-docs
+    cloud/nextcloud-alex
 ```
 
 From the project folder, check the settings and preview just the new source.

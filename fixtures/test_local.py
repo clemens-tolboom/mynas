@@ -172,10 +172,34 @@ def test_preview_only_selected_sources_in_config_order(home, rust_cli):
     assert [line.split()[2] for line in out.splitlines()] == ["alice-drive:", "bob_drive:"]
 
 
+def test_multiline_sources_preserve_order_and_skip_comments(home, rust_cli):
+    path = home / "settings/mynas/mynas.conf"
+    path.write_text(
+        "NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/bob\n    # device/mac\n\n"
+        "    cloud/alice\nLOG_VERBOSITY=1\n"
+    )
+    listing, _ = compare(home, rust_cli, ["list"], 0)
+    assert listing.splitlines()[1:4] == ["  cloud/bob", "  cloud/alice", "  device/mac (inactive)"]
+    plan, _ = compare(home, rust_cli, ["backup", "--all", "--dry-run"], 0)
+    assert [line.split()[2] for line in plan.splitlines()] == ["bob_drive:", "alice-drive:"]
+    assert all(line.endswith(" -v") for line in plan.splitlines())
+    compare(home, rust_cli, ["backup", "--source", "device/mac", "--dry-run"], 2)
+
+
 @pytest.mark.parametrize(
     "contents,status",
     [
         ("NAS_HOME_PREFIX=homes\nSOURCES=cloud/alice\nLOG_ENABLED=", 0),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/alice", 0),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    # cloud/alice", 1),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/alice\n    cloud/alice", 1),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/../alice", 1),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=\ncloud/alice", 1),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/alice,cloud/bob", 1),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/alice,", 1),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=cloud/alice\n    cloud/bob", 1),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/alice\nSOURCES=cloud/bob", 1),
+        ("NAS_HOME_PREFIX=homes\nSOURCES=\n    cloud/alice\nLOG_ENABLED=\n    cloud/bob", 1),
         ("NAS_HOME_PREFIX=homes\nSOURCES=device/mac,device/mac", 1),
         ("NAS_HOME_PREFIX=homes\nSOURCES=cloud/../alice", 1),
         ("NAS_HOME_PREFIX=../homes\nSOURCES=device/mac", 1),

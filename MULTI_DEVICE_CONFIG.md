@@ -72,8 +72,14 @@ NAS_PRUNE_AGE=3yr
 LOG_ENABLED=true
 LOG_VERBOSITY=1
 
-SOURCES=device/mac-mini,cloud/gdrive-clemens,cloud/gdrive-alice
+SOURCES=
+    device/mac-mini
+    cloud/gdrive-clemens
+    cloud/gdrive-alice
 ```
+
+Indent one ID per line without commas. To pause a backup, put `#` before
+its ID. Keep at least one ID active. Existing single-line lists still work.
 
 Keep `NAS_HOME_PREFIX=homes` for the existing layout. mynas passes that
 prefix to rclone without adding a leading slash. Check how each NAS remote

@@ -31,6 +31,17 @@ def test_logging_template():
     assert cfg.log_verbosity == 1
 
 
+def test_multiline_sources_match_single_line(tmp_path):
+    path = tmp_path / "mynas.conf"
+    path.write_text(SAMPLE)
+    original = config.load(path)
+    path.write_text(
+        "SOURCES=  \n    device/mac-mini\n\n    # cloud/paused\n"
+        "\tcloud/gdrive-alice\nNAS_HOME_PREFIX=homes\n"
+    )
+    assert config.load(path) == original
+
+
 @pytest.mark.parametrize("setting", ["LOG_ENABLED=maybe", "LOG_VERBOSITY=-1", "LOG_VERBOSITY=3"])
 def test_invalid_logging_setting(tmp_path: Path, setting: str):
     path = tmp_path / "mynas.conf"

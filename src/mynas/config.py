@@ -43,11 +43,18 @@ class Config:
 
 
 def parse(text: str) -> dict[str, str]:
-    """Parse KEY=VALUE lines, skipping blanks and comments."""
+    """Parse settings, folding indented SOURCES entries into the single-line form."""
     values: dict[str, str] = {}
+    in_sources = False
+    source_lines = []
     for raw in text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
+            continue
+        if in_sources and "=" not in line:
+            if not raw.startswith((" ", "\t")) or "," in line:
+                raise ValueError("SOURCES expects one indented ID per line without commas")
+            source_lines.append(line)
             continue
         if "=" not in line:
             raise ValueError(f"not KEY=VALUE: {raw!r}")
@@ -58,6 +65,9 @@ def parse(text: str) -> dict[str, str]:
         if key in values:
             raise ValueError(f"duplicate key: {key}")
         values[key] = value.strip()
+        in_sources = key == "SOURCES" and not values[key]
+    if source_lines:
+        values["SOURCES"] = ",".join(source_lines)
     return values
 
 

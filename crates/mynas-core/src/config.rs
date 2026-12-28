@@ -84,24 +84,37 @@ impl Settings {
 
     pub fn parse(path: &Path, text: &str) -> Result<Self> {
         let mut values = BTreeMap::new();
+        let mut in_sources = false;
+        let mut source_lines = Vec::new();
         for raw in text.lines() {
             let line = raw.trim();
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let (key, value) = line
-                .split_once('=')
-                .ok_or_else(|| Invalid(format!("not KEY=VALUE: '{raw}'")))?;
+            let Some((key, value)) = line.split_once('=') else {
+                if !in_sources {
+                    return Err(Invalid(format!("not KEY=VALUE: '{raw}'")));
+                }
+                if !raw.starts_with([' ', '\t']) || line.contains(',') {
+                    return Err(Invalid(
+                        "SOURCES expects one indented ID per line without commas".into(),
+                    ));
+                }
+                source_lines.push(line);
+                continue;
+            };
             let key = key.trim();
+            let value = value.trim();
+            in_sources = key == "SOURCES" && value.is_empty();
             if key.is_empty() || key != key.to_uppercase() {
                 return Err(Invalid(format!("key must be upper case: '{key}'")));
             }
-            if values
-                .insert(key.to_owned(), value.trim().to_owned())
-                .is_some()
-            {
+            if values.insert(key.to_owned(), value.to_owned()).is_some() {
                 return Err(Invalid(format!("duplicate key: {key}")));
             }
+        }
+        if !source_lines.is_empty() {
+            values.insert("SOURCES".into(), source_lines.join(","));
         }
         Ok(Self {
             path: path.into(),
@@ -229,6 +242,15 @@ mod tests {
     const BASE: &str = "# demo\nNAS_HOME_PREFIX=homes\nSOURCES=cloud/alice, device/mac-2\n";
     fn settings(extra: &str) -> Settings {
         Settings::parse(Path::new("config/mynas.conf"), &format!("{BASE}{extra}")).unwrap()
+    }
+
+    #[test]
+    fn multiline_sources_keep_order_and_stop_at_the_next_setting() {
+        let text = "SOURCES=\n    cloud/alice\n    # device/spare\n\n\tdevice/mac-2\nNAS_HOME_PREFIX=homes";
+        let raw = Settings::parse(Path::new("mynas.conf"), text).unwrap();
+        let cfg = raw.validate().unwrap();
+        assert_eq!(cfg.sources, ["cloud/alice", "device/mac-2"]);
+        assert_eq!(cfg.nas_home_prefix, "homes");
     }
 
     #[test]
