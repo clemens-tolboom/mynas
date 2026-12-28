@@ -1,3 +1,50 @@
+OMG so much info after this block
+
+## rclone
+
+- copy a rclone remote removing secrets
+- run ie `rclone config reconnect microsoft-onedrive-saskia:`
+- make sure cookies for service are removed
+- trigger the web connect
+- check rclone remotes for working `rclone gui`
+
+## NAS
+
+- created ssh key for particular user-nas combination 
+- make sure user has sftp connection to NAS
+- 
+
+### key
+
+```shell
+ssh-keygen -t ed25519 \
+  -f ~/.ssh/id_ed25519_saskia_nas \
+  -C "saskia@nas"
+```
+
+### passphrased?!
+
+```shell
+ssh-add ~/.ssh/id_ed25519_saskia_nas
+```
+
+### Paste buffer
+
+```shell
+pbcopy < ~/.ssh/id_ed25519_saskia_nas.pub
+```
+
+### As admin on NAS
+
+on user path `.ssh/authorized_keys` append public key
+
+## rclone
+
+Make sure a user specific NAS entry is configured in rclone.conf
+
+
+EOF OMG
+
 # From Clemens’s Mac mini to Saskia’s MacBook Air
 
 Start with **one backup**, `device/macbook-air`, from Saskia’s home folder

@@ -3,23 +3,33 @@
 # One pattern per line. Lines starting with # are comments.
 
 # --- never backup cloud service dirs
-Nextcloud/**
-Library/CloudStorage/**
+/Nextcloud/**
+/Library/CloudStorage/**
 
 # --- never back up secrets / rclone itself -------------------------------
 .aws/**
 .netrc
 
+/.android/**
+/.codex/packages/**
+/.cursor/**
+/.config/rclone/**
+/.ssh/id_*
+/.gnupg/**
+/.git-credentials
+/.codex/auth.json
+/.pi/agent/auth.json
+
 # --- caches / temp / rebuildable junk (macOS) ----------------------------
 .cache/**
-Library/Caches/**
-Library/Logs/**
+/Library/Caches/**
+/Library/Logs/**
 /.local/state/mynas/**
-Library/Containers/com.apple.Safari/Data/Library/Caches/**
-Library/Application Support/Code/Cache/**
-Library/Application Support/Code/CachedData/**
-Library/Application Support/Google/Chrome/**/Cache/**
-Library/Application Support/Firefox/Profiles/*/cache2/**
+/Library/Containers/com.apple.Safari/Data/Library/Caches/**
+/Library/Application Support/Code/Cache/**
+/Library/Application Support/Code/CachedData/**
+/Library/Application Support/Google/Chrome/**/Cache/**
+/Library/Application Support/Firefox/Profiles/*/cache2/**
 
 # Development caches and build outputs
 .gradle/caches/**
@@ -40,9 +50,13 @@ __pycache__/**
 *.egg-info/**
 tmp/**
 .tmp/**
+.godot/**
+scratch/**
+dist/**
 
 # --- temp / OS noise ------------------------------------------------------
 /.Trash/**
+
 .DS_Store
 Thumbs.db
 desktop.ini
