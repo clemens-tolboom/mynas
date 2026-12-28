@@ -182,7 +182,7 @@ or running rclone.
 
 ```sh
 pixi run mynas --config config/dist.mynas.conf check
-pixi run mynas --config config/dist.mynas.conf backup --dry-run
+pixi run mynas --config config/dist.mynas.conf backup --all --dry-run
 ```
 
 `check` validates the local files, source names, paths and remote syntax.
@@ -211,7 +211,7 @@ availability or NAS permissions. The dry run prints the sync commands only.
 mynas list
 mynas backup
 mynas check
-mynas backup --dry-run
+mynas backup --all --dry-run
 mynas backup --source cloud/gdrive-alice --dry-run
 mynas backup list --source device/mac-mini
 mynas backup search Documents/notes.txt

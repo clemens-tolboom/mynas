@@ -54,12 +54,14 @@ Empty version folders are removed.
   validation and do not cause a failed check.
   Missing or empty optional settings from `config/dist.mynas.conf` produce a
   warning. Template values are examples and are never applied automatically.
-- `mynas backup` shows backup IDs like `mynas list` unless `--source <ID>`,
-  `--all` or `--dry-run` is given. `--all` processes the listed sources
+- Bare `mynas backup` shows backup IDs like `mynas list`.
+  Syncs and previews require either `--source <ID>` or `--all`.
+  `--all` processes the listed sources
   sequentially. If a sync fails, mynas skips pruning for that source and
   continues with later sources. Any failure produces a non-zero exit status.
-  `--dry-run` only prints the sync commands. `--all` and `--source` cannot be
-  combined.
+  `--dry-run` only prints the selected sync commands. Without a selection,
+  it prints guidance to stderr and exits with status 2. `--all` and
+  `--source` cannot be combined.
 - `mynas backup list` lists version stamps.
 - `mynas backup search <path>` searches the mirror and each version.
 - Repeat `--source <kind>/<name>` to select several active IDs for backup,
@@ -103,8 +105,7 @@ stderr and results to stdout. When enabled, `backup`, `backup list` and
 Verbose output can include file names. An absent history directory and a
 search miss are expected outcomes. Other listing failures must surface.
 `mynas check` shows the log path. The local commands `list`, `check`,
-`backup` without `--source`/`--all`/`--dry-run`, and `backup --dry-run` leave
-the log untouched. Sync excludes
+bare `backup` and all dry runs leave the log untouched. Sync excludes
 the active log automatically when it is inside the source folder.
 
 - macOS and Linux use `$XDG_STATE_HOME/mynas/mynas.log`. If the variable

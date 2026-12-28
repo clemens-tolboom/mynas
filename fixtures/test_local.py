@@ -114,7 +114,7 @@ def compare(home, rust_cli, args, expected):
         (["backup"], 0),
         (["check"], 0),
         (["--config", "settings/mynas/mynas.conf", "check"], 0),
-        (["backup", "--dry-run"], 0),
+        (["backup", "--all", "--dry-run"], 0),
         (["-v", "backup", "--dry-run", "--source", "device/mac"], 0),
         (["backup", "--all", "--dry-run", "-vv"], 0),
         (["backup", "--dry-run", "--source", "device/spare"], 2),
@@ -137,10 +137,20 @@ def test_family(home, rust_cli, args, status):
             "warning device/old: missing config.conf, excludes.txt",
             "warning cloud/partial: missing excludes.txt",
         ]
-    if args == ["backup", "--dry-run"]:
+    if args == ["backup", "--all", "--dry-run"]:
         assert out.count("rclone sync ") == 3
         assert out.count("--exclude-from") == 4
         assert out.count("--exclude /") == 1
+
+
+@pytest.mark.parametrize("args", [["backup", "--dry-run"], ["-v", "backup", "--dry-run", "-v"]])
+def test_dry_run_requires_selection(home, rust_cli, args):
+    out, err = compare(home, rust_cli, args, 2)
+    assert out == ""
+    assert err.splitlines() == [
+        "Please specify --all or --source <ID>.",
+        "Run 'mynas list' to see available sources.",
+    ]
 
 
 def test_check_groups_files_and_reports_unlisted_sources(home, rust_cli):
@@ -226,7 +236,7 @@ def test_main_settings(home, rust_cli, contents, status):
 def test_missing_input(home, rust_cli, file):
     (home / "settings/mynas" / file).unlink()
     compare(home, rust_cli, ["check"], 1)
-    out, err = compare(home, rust_cli, ["backup", "--dry-run"], 2)
+    out, err = compare(home, rust_cli, ["backup", "--all", "--dry-run"], 2)
     assert out.count("rclone sync ") == 2
     assert "failed sources:" in err
 
@@ -270,7 +280,7 @@ def test_no_fallback_to_old_names(home, rust_cli):
     (home / "settings/mynas/device/mac/excludes.txt").unlink()
     out, _ = compare(home, rust_cli, ["check"], 1)
     assert "invalid cloud/alice" in out and "invalid device/mac" in out
-    out, err = compare(home, rust_cli, ["backup", "--dry-run"], 2)
+    out, err = compare(home, rust_cli, ["backup", "--all", "--dry-run"], 2)
     assert out.startswith("rclone sync bob_drive:")
     assert err.endswith("failed sources: cloud/alice, device/mac\n")
 
@@ -278,6 +288,6 @@ def test_no_fallback_to_old_names(home, rust_cli):
 def test_disabled_log_and_unset_defaults(home, rust_cli):
     path = home / "settings/mynas/mynas.conf"
     path.write_text("NAS_HOME_PREFIX=homes\nSOURCES=device/mac\n")
-    out, _ = compare(home, rust_cli, ["backup", "--dry-run"], 0)
+    out, _ = compare(home, rust_cli, ["backup", "--all", "--dry-run"], 0)
     assert "--exclude /" not in out
     assert out.endswith("--create-empty-src-dirs\n")

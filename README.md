@@ -19,7 +19,7 @@ folder, where you see `pixi.toml`. Run the following commands there.
 
 ```sh
 pixi run mynas --config config/dist.mynas.conf check
-pixi run mynas --config config/dist.mynas.conf backup --dry-run
+pixi run mynas --config config/dist.mynas.conf backup --all --dry-run
 ```
 
 The first command checks the example settings and shows where each backup
@@ -107,7 +107,7 @@ An empty **`excludes.txt`** adds no exclusions. To skip files, put one
 
 ```sh
 pixi run mynas check
-pixi run mynas backup --dry-run
+pixi run mynas backup --source device/laptop-docs --dry-run
 ```
 
 In the `check` output, look for your Documents folder on the left of the
@@ -176,14 +176,16 @@ Keep at least one source active. Single-line comma-separated lists still work.
 | Show the Python CLI version | `pixi run mynas --version` |
 | Show backup IDs | `pixi run mynas list` or `pixi run mynas backup` |
 | Check my settings | `pixi run mynas check` |
-| Preview the commands | `pixi run mynas backup --dry-run` |
+| Preview one source | `pixi run mynas backup --source device/laptop-docs --dry-run` |
+| Preview all active sources | `pixi run mynas backup --all --dry-run` |
 | Back up one source | `pixi run mynas backup --source device/laptop-docs` |
 | Back up everything listed in `SOURCES` | `pixi run mynas backup --all` |
 | List older versions | `pixi run mynas backup list` |
 | Find a file across backups | `pixi run mynas backup search "notes.txt"` |
 
 `pixi run mynas backup` alone lists the backup IDs so you can choose
-`--source` or `--all`. Backups run when you start them, one source at a time
+`--source` or `--all`. Dry runs require the same choice.
+Backups run when you start them, one source at a time
 in `SOURCES` order.
 If one fails, mynas continues and lists the failed sources at the end.
 Fix the reported problem and retry that source with `--source`.

@@ -53,7 +53,7 @@ def test_check_and_dry_run_do_not_create_logs(logged_config: Path, capsys):
     args = ["--config", str(logged_config)]
     assert cli.main([*args, "check"]) == 0
     assert str(runlog.log_path()) in capsys.readouterr().out
-    assert cli.main([*args, "backup", "--dry-run"]) == 0
+    assert cli.main([*args, "backup", "--all", "--dry-run"]) == 0
     command = capsys.readouterr().out.rstrip()
     assert command.endswith(" -v")
     assert f"--exclude /{runlog.log_path().relative_to(Path.home()).as_posix()}" in command
@@ -61,7 +61,7 @@ def test_check_and_dry_run_do_not_create_logs(logged_config: Path, capsys):
     source.mkdir()
     profile = logged_config.parent / "device/test/config.conf"
     profile.write_text(profile.read_text().replace("SOURCE_PATH=~", f"SOURCE_PATH={source}"))
-    assert cli.main([*args, "backup", "--dry-run", "-vv"]) == 0
+    assert cli.main([*args, "backup", "--all", "--dry-run", "-vv"]) == 0
     command = capsys.readouterr().out.rstrip()
     assert command.endswith(" -vv")
     assert "--exclude " not in command

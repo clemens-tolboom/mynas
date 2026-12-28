@@ -5,7 +5,7 @@ pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
   check                              Validate settings and excludes, and show inactive sources
   list                               Show configured and inactive sources
   backup                             Same as list
-  backup --dry-run [--all | --source ID] [-v|-vv]
+  backup --dry-run (--all | --source ID) [-v|-vv]
                                      Print the sync plan without running it
   backup (--all | --source ID)       Sync and prune after successful transfer
   backup list [--source ID]          List version folders
@@ -143,8 +143,15 @@ fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<
         Some(_) if dry => return Err("--dry-run applies only to backup syncs".into()),
         Some("search") => Backup::Search(path.ok_or("backup search requires a path")?),
         Some("list") => Backup::Versions,
+        None if !all && sources.is_empty() => {
+            if dry {
+                return Err("Please specify --all or --source <ID>.\n\
+                            Run 'mynas list' to see available sources."
+                    .into());
+            }
+            return Ok(Command::List);
+        }
         None if dry => return Ok(Command::Preview { sources, verbosity }),
-        None if !all && sources.is_empty() => return Ok(Command::List),
         None => Backup::Sync,
         _ => unreachable!(),
     };
@@ -167,6 +174,8 @@ mod tests {
     #[test]
     fn reject_ambiguous_or_incomplete_requests() {
         for args in [
+            "backup --dry-run",
+            "-v backup --dry-run -v",
             "backup --source cloud/a --all",
             "backup --source cloud/a --source",
             "backup --source --dry-run",

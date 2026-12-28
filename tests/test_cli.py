@@ -119,8 +119,17 @@ def test_backup_all_conflicts_with_source(tmp_path: Path, capsys, monkeypatch):
     assert "--all and --source cannot be combined" in capsys.readouterr().err
 
 
+def test_dry_run_requires_selection_before_loading_config(tmp_path: Path, capsys):
+    code = cli.main(["--config", str(tmp_path / "missing"), "backup", "--dry-run"])
+    result = capsys.readouterr()
+    assert code == 2
+    assert result.out == ""
+    assert "--all or --source <ID>" in result.err
+    assert "mynas list" in result.err
+
+
 def test_dry_run_prints_command(tmp_path: Path, capsys):
-    code = cli.main(["--config", str(write_conf(tmp_path)), "backup", "--dry-run"])
+    code = cli.main(["--config", str(write_conf(tmp_path)), "backup", "--all", "--dry-run"])
     out = capsys.readouterr().out
 
     assert code == 0
@@ -228,7 +237,7 @@ def test_verbose_both_positions(tmp_path: Path, monkeypatch):
 
 
 def test_verbose_adds_rclone_flags(tmp_path: Path, capsys):
-    code = cli.main(["-vv", "--config", str(write_conf(tmp_path)), "backup", "--dry-run"])
+    code = cli.main(["-vv", "--config", str(write_conf(tmp_path)), "backup", "--all", "--dry-run"])
     assert code == 0
     assert capsys.readouterr().out.rstrip().endswith("-vv")
 

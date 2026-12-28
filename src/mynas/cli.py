@@ -47,7 +47,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_verbose(run, "verbose_backup")
     run.add_argument("--all", action="store_true", help="back up all sources listed in SOURCES")
-    run.add_argument("--dry-run", action="store_true", help="print the rclone command only")
+    run.add_argument(
+        "--dry-run", action="store_true", help="preview a backup, requires --all or --source"
+    )
 
     actions = run.add_subparsers(dest="backup_action")
     listing = actions.add_parser("list", help="list version stamps")
@@ -217,6 +219,14 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "check":
         return cmd_check(args.config)
+    if args.command == "backup" and args.dry_run:
+        if args.backup_action:
+            print("--dry-run applies only to backup syncs", file=sys.stderr)
+            return 2
+        if not args.all and not args.sources:
+            print("Please specify --all or --source <ID>.", file=sys.stderr)
+            print("Run 'mynas list' to see available sources.", file=sys.stderr)
+            return 2
 
     try:
         cfg = config_mod.load(args.config)
@@ -235,12 +245,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.all and requested:
         print("--all and --source cannot be combined", file=sys.stderr)
         return 2
-    if not (args.backup_action or args.all or args.dry_run or requested):
+    if not (args.backup_action or args.all or requested):
         return cmd_list(cfg)
 
-    if args.dry_run and args.backup_action:
-        print("--dry-run applies only to backup syncs", file=sys.stderr)
-        return 2
     selected = set()
     for name in requested:
         if name not in cfg.sources:

@@ -38,7 +38,7 @@ def settings(tmp_path: Path) -> Path:
 def test_preview_routes_each_source(settings, capsys, monkeypatch):
     monkeypatch.setattr(backup, "run", lambda *a, **kw: pytest.fail("unexpected sync"))
     monkeypatch.setattr(backup, "prune", lambda *a, **kw: pytest.fail("unexpected prune"))
-    assert cli.main(["--config", str(settings), "backup", "--dry-run"]) == 0
+    assert cli.main(["--config", str(settings), "backup", "--all", "--dry-run"]) == 0
     commands = [shlex.split(line) for line in capsys.readouterr().out.splitlines()]
     assert len(commands) == 3
     assert [cmd[2] for cmd in commands] == [
@@ -100,7 +100,7 @@ def test_devices_share_only_the_selected_template(settings, capsys):
     args = ["--config", str(settings)]
     assert cli.main([*args, "check"]) == 0
     assert capsys.readouterr().out.splitlines().count("ok      templates/linux/excludes.txt") == 2
-    assert cli.main([*args, "backup", "--dry-run"]) == 0
+    assert cli.main([*args, "backup", "--all", "--dry-run"]) == 0
     commands = capsys.readouterr().out.splitlines()
     for command, machine in zip(commands, ("linux-a", "linux-b"), strict=True):
         parts = shlex.split(command)
@@ -123,7 +123,7 @@ def test_missing_shared_rules_stop_the_device(settings, capsys):
     assert cli.main([*args, "check"]) == 1
     missing = str(settings.parent / "templates/macos/excludes.txt")
     assert missing in capsys.readouterr().out
-    assert cli.main([*args, "backup", "--dry-run"]) == 2
+    assert cli.main([*args, "backup", "--all", "--dry-run"]) == 2
     out = capsys.readouterr()
     assert missing in out.err
     assert "device/mac-mini" not in out.out
@@ -252,7 +252,7 @@ def test_check_reports_all_invalid_sources_and_backup_continues(settings, capsys
     out = capsys.readouterr().out
     assert "invalid cloud/alice-drive" in out and "invalid device/mac-mini" in out
     assert "ok      cloud/clemens-drive" in out
-    assert cli.main([*args, "backup", "--dry-run"]) == 2
+    assert cli.main([*args, "backup", "--all", "--dry-run"]) == 2
     assert capsys.readouterr().out.startswith("rclone sync clemens-drive:")
 
 
