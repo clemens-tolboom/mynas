@@ -64,6 +64,11 @@ Empty version folders are removed.
   `--source` cannot be combined.
 - `mynas backup list` lists version stamps.
 - `mynas backup search <path>` searches the mirror and each version.
+- A sync prints a timing table at every verbosity, including failed sources.
+  Dry runs, version listings and searches do not create backup sessions.
+- `mynas summary` shows the latest session from the local log without
+  reading configuration or connecting to remotes. Choose one of `--list`,
+  `--session ID`, `--date YYYYMMDD` (local start date) or `--all`.
 - Repeat `--source <kind>/<name>` to select several active IDs for backup,
   dry run, version listing or search. Run them in `SOURCES` order.
   Reject duplicates and unlisted IDs before processing any source.
@@ -105,6 +110,10 @@ stderr and results to stdout. When enabled, `backup`, `backup list` and
 `backup search` append their outcome and rclone diagnostics to the user log.
 Verbose output can include file names. An absent history directory and a
 search miss are expected outcomes. Other listing failures must surface.
+Each logged sync writes a session ID on its begin, end and source status
+lines. For older logs, group a distinct source with the preceding session
+when it starts within one second of the previous finish. Label this estimate
+and leave missing end times unknown. Durations use the recorded UTC offsets.
 `mynas check` shows the log path. The local commands `list`, `check`,
 bare `backup` and all dry runs leave the log untouched. Sync excludes
 the active log automatically when it is inside the source folder.

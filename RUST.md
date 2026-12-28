@@ -15,6 +15,7 @@ task works without Go or a librclone archive.
 ```sh
 pixi run mynas-rs-local check
 pixi run mynas-rs-local list
+pixi run mynas-rs-local summary --list
 pixi run mynas-rs-local backup --all --dry-run
 pixi run mynas-rs-local --config config/dist.mynas.conf backup --dry-run --source device/mac-mini
 ```

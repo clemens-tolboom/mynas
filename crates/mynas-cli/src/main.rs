@@ -29,6 +29,21 @@ fn main() -> ExitCode {
             println!("librclone pin {}", mynas_core::LIBRCLONE_PIN);
             ExitCode::SUCCESS
         }
+        Command::Summary(mode) => {
+            let result = mynas_core::plan::log_path()
+                .map_err(Into::into)
+                .and_then(|path| mynas_core::summary::summarize(&path, mode));
+            match result {
+                Ok(text) => {
+                    println!("{text}");
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("summary: {error}");
+                    ExitCode::from(2)
+                }
+            }
+        }
         Command::Help => {
             println!("{HELP}");
             ExitCode::SUCCESS

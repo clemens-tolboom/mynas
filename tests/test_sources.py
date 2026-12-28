@@ -240,7 +240,9 @@ def test_sequential_sync_prune_and_combined_failures(settings, monkeypatch, caps
     out = capsys.readouterr()
     assert "cloud offline" in out.err and "prune failed" in out.err
     assert out.err.strip().endswith("failed sources: cloud/alice-drive, device/mac-mini")
-    assert "clemens-drive:" in out.out
+    assert "cloud/clemens-drive" in out.out
+    assert out.out.count("FAILED") == 2
+    assert out.out.endswith("1 succeeded, 2 failed\n")
 
 
 def test_check_reports_all_invalid_sources_and_backup_continues(settings, capsys):

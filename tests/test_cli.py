@@ -157,7 +157,9 @@ def test_backup_ok(tmp_path: Path, capsys, monkeypatch):
     assert code == 0
     assert len(calls) == 1
     assert calls[0][:2] == ["rclone", "sync"]
-    assert "ok:" in out
+    assert "Backup summary" in out and "device/mac-mini" in out
+    assert out.endswith("1 succeeded, 0 failed\n")
+    assert "nas-clemens:" not in out
     assert "pruned: device/mac-mini 20260101-000000" in out
 
 

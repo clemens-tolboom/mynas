@@ -8,7 +8,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import TextIO
 
-from mynas import __version__, backup
+from mynas import __version__, backup, summary
 from mynas import config as config_mod
 from mynas.config import Config
 from mynas.runlog import log_path, open_log, record
@@ -41,6 +41,12 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="show backup IDs for --source and mark inactive backups")
     commands.add_parser("check", help="check settings and excludes, and show inactive sources")
+    history = commands.add_parser("summary", help="show the latest backup from the local log")
+    mode = history.add_mutually_exclusive_group()
+    mode.add_argument("--list", action="store_true", help="list backup sessions")
+    mode.add_argument("--all", action="store_true", help="show every session")
+    mode.add_argument("--date", metavar="YYYYMMDD", help="select by local start date")
+    mode.add_argument("--session", metavar="ID", help="select an ID from summary --list")
 
     run = commands.add_parser(
         "backup", help="show backup IDs, or back up --source / --all in SOURCES order"
@@ -85,8 +91,9 @@ def sync(source: Source, dry_run: bool, verbose: int, log: TextIO | None) -> Non
     backup.run(command, verbosity=verbose, log=log)
     removed = backup.prune(source, verbosity=verbose, log=log)
 
-    print(f"ok: {source.origin} -> {target}")
-    print(f"changed files -> {backup.versions_path(source)}/{stamp}")
+    if verbose >= 2:
+        print(f"ok: {source.origin} -> {target}")
+        print(f"version directory -> {backup.versions_path(source)}/{stamp}")
     for name in removed:
         print(f"pruned: {source.name} {name}")
 
@@ -97,11 +104,18 @@ def run_backup(
     flags = sum(getattr(args, dest, 0) for dest in VERBOSE_DESTS)
     verbose = min(flags, 2) if flags else cfg.log_verbosity
     action = args.backup_action or "sync"
+    session = summary.Session.begin(log) if action == "sync" and not args.dry_run else None
     failures = []
     code = 0
     found = False
     for name in names:
-        record(log, f"backup {action} started for {name} (verbosity={verbose})")
+        started = f"backup {action} started for {name} (verbosity={verbose})"
+        if session:
+            at = summary.now()
+            session.update(at, name, "started")
+            session.event(log, at, started)
+        else:
+            record(log, started)
         try:
             source = load_source(cfg, name)
             label = f"{name} " if len(names) > 1 else ""
@@ -126,18 +140,30 @@ def run_backup(
             message = str(err)
             code = 2
         else:
-            record(log, f"backup {action} finished (exit=0) for {name}")
-            continue
+            message = None
 
-        failures.append(name)
-        record(log, f"backup {action} failed for {name}: {message}")
-        print(f"{name}: {message}", file=sys.stderr)
+        if message is not None:
+            failures.append(name)
+            print(f"{name}: {message}", file=sys.stderr)
+            outcome = f"backup {action} failed for {name}: {message}"
+        else:
+            outcome = f"backup {action} finished (exit=0) for {name}"
+        if session:
+            at = summary.now()
+            session.update(at, name, "finished" if message is None else "failed")
+            session.event(log, at, outcome)
+        else:
+            record(log, outcome)
 
     if failures:
         print(f"failed sources: {', '.join(failures)}", file=sys.stderr)
     elif action == "search" and not found:
         print(f"not found: {args.path}")
         return 1
+    if session:
+        session.stop = summary.now()
+        session.event(log, session.stop, "end")
+        print(session.render())
     return code
 
 
@@ -217,6 +243,13 @@ def cmd_check(config_path: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "summary":
+        try:
+            print(summary.summarize(log_path(), args))
+        except (OSError, ValueError) as err:
+            print(f"summary: {err}", file=sys.stderr)
+            return 2
+        return 0
     if args.command == "check":
         return cmd_check(args.config)
     if args.command == "backup" and args.dry_run:

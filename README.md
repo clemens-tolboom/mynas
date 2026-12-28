@@ -124,13 +124,13 @@ same destination is still running.
 pixi run mynas backup --source device/laptop-docs
 ```
 
-Wait for `ok:`. Open the NAS in your file manager and check a file you know.
+Look for `OK` in the final summary. Open the NAS and check a file you know.
 For example, `~/Documents/notes.txt` should appear at
 `home/backups/device/laptop-docs/current/notes.txt`.
 
 **First run shows `directory not found`?** When rclone checks for older
 copies, it may report this because `versions/` doesn't exist yet. Confirm
-that mynas printed `ok:` for this source and that your files are in
+that mynas printed `OK` for this source and that your files are in
 `current/`. If either check fails, review the [log](#watch-a-backup).
 
 ## Everyday commands
@@ -179,6 +179,8 @@ Keep at least one source active. Single-line comma-separated lists still work.
 | Preview all active sources | `pixi run mynas backup --all --dry-run` |
 | Back up one source | `pixi run mynas backup --source device/laptop-docs` |
 | Back up everything listed in `SOURCES` | `pixi run mynas backup --all` |
+| Show the latest logged backup | `pixi run mynas summary` |
+| List backup sessions | `pixi run mynas summary --list` |
 | List older versions | `pixi run mynas backup list` |
 | Find a file across backups | `pixi run mynas backup search "notes.txt"` |
 
@@ -188,6 +190,26 @@ Backups run when you start them, one source at a time
 in `SOURCES` order.
 If one fails, mynas continues and lists the failed sources at the end.
 Fix the reported problem and retry that source with `--source`.
+
+## Backup summaries
+
+Each backup ends with a table showing each source's start, stop, duration
+and status, followed by totals. Times include pruning. Use `-vv` for the
+destination and version paths. The table also appears when logging is off.
+
+To review earlier runs, use the local log. These commands work offline.
+
+```sh
+pixi run mynas summary                  # Latest logged session
+pixi run mynas summary --list           # One line per session
+pixi run mynas summary --session ID     # Replace ID with one from --list
+pixi run mynas summary --date 20261228  # Local start date
+pixi run mynas summary --all            # Every logged session
+```
+
+The installed `mynas-rs summary` reads the same log. A missing finish
+record can mean a backup is still running or was interrupted. Older logs
+have no session IDs. The report marks their grouping as estimated.
 
 ## Watch a backup
 

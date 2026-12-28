@@ -3,7 +3,8 @@ use crate::Rclone;
 use crate::config::Config;
 use crate::plan::log_path;
 use crate::sources::Source;
-use jiff::{Timestamp, tz::TimeZone};
+use crate::summary::{STAMP, Session};
+use jiff::Zoned;
 use serde_json::json;
 use std::fmt;
 use std::fs::{DirBuilder, File};
@@ -70,13 +71,13 @@ impl Log {
     }
 
     fn record(log: &mut Option<Self>, message: fmt::Arguments<'_>) -> Result<()> {
+        Self::at(log, &Zoned::now(), message)
+    }
+
+    fn at(log: &mut Option<Self>, time: &Zoned, message: fmt::Arguments<'_>) -> Result<()> {
         if let Some(log) = log {
-            let time = Timestamp::now().to_zoned(TimeZone::try_system()?);
-            writeln!(
-                log.file,
-                "{} {message}",
-                time.strftime("%Y-%m-%dT%H:%M:%S%:z")
-            )?;
+            let line = format!("{} {message}\n", time.strftime(STAMP));
+            log.file.write_all(line.as_bytes())?;
         }
         Ok(())
     }
@@ -89,7 +90,7 @@ impl Rclone {
         cfg: &Config,
         action: Action<'_>,
         selected: Option<&str>,
-    ) -> Result<Vec<Report>> {
+    ) -> Result<(Vec<Report>, Option<Session>)> {
         let log = cfg.log_enabled.then(Log::open).transpose()?;
         let level = match cfg.log_verbosity {
             0 => "NOTICE",
@@ -116,42 +117,65 @@ impl Rclone {
         action: Action<'_>,
         selected: Option<&str>,
         mut log: Option<Log>,
-    ) -> Result<Vec<Report>> {
+    ) -> Result<(Vec<Report>, Option<Session>)> {
         let mut reports = Vec::new();
         let names: Vec<_> = match selected {
             Some(name) => vec![name],
             None => cfg.sources.iter().map(String::as_str).collect(),
         };
         let verb = action.name();
+        let mut session = matches!(action, Action::Sync).then(Session::begin);
+        let tag = session
+            .as_ref()
+            .map(|s| format!("session {} ", s.id))
+            .unwrap_or_default();
+        if let Some(s) = &session {
+            Log::at(&mut log, &s.start, format_args!("{tag}begin"))?;
+        }
         for name in names {
+            let start = Zoned::now();
+            if let Some(s) = &mut session {
+                s.start_source(name, &start);
+            }
+            Log::at(
+                &mut log,
+                &start,
+                format_args!(
+                    "{tag}backup {verb} started for {name} (verbosity={})",
+                    cfg.log_verbosity
+                ),
+            )?;
             let result = (|| {
                 let source = cfg.source(name)?;
-                Log::record(
-                    &mut log,
-                    format_args!(
-                        "backup {verb} started for {name} (verbosity={})",
-                        cfg.log_verbosity
-                    ),
-                )?;
-                let outcome = self.run_source(cfg, &source, action, &mut log)?;
-                Log::record(
-                    &mut log,
-                    format_args!("backup {verb} finished (exit=0) for {name}"),
-                )?;
-                Ok(outcome)
+                self.run_source(cfg, &source, action, &mut log)
             })();
-            if let Err(error) = &result {
-                Log::record(
+            let stop = Zoned::now();
+            if let Some(s) = &mut session {
+                s.finish_source(name, &stop, result.is_err());
+            }
+            match &result {
+                Ok(_) => Log::at(
                     &mut log,
-                    format_args!("backup {verb} failed for {name}: {error}"),
-                )?;
+                    &stop,
+                    format_args!("{tag}backup {verb} finished (exit=0) for {name}"),
+                )?,
+                Err(error) => Log::at(
+                    &mut log,
+                    &stop,
+                    format_args!("{tag}backup {verb} failed for {name}: {error}"),
+                )?,
             }
             reports.push(Report {
                 name: name.into(),
                 result,
             });
         }
-        Ok(reports)
+        if let Some(s) = &mut session {
+            let stop = Zoned::now();
+            Log::at(&mut log, &stop, format_args!("{tag}end"))?;
+            s.stop = Some(stop);
+        }
+        Ok((reports, session))
     }
 
     fn run_source(

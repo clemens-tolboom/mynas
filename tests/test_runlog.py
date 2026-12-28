@@ -79,7 +79,10 @@ def test_logged_sync_and_list(logged_config: Path, monkeypatch, capsys):
     args = ["--config", str(logged_config), "backup"]
     assert cli.main([*args, "--all"]) == 0
     out = capsys.readouterr()
-    assert "ok:" in out.out
+    assert out.out.endswith("1 succeeded, 0 failed\n")
+    assert "nas:home" not in out.out
+    assert cli.main(["summary"]) == 0
+    assert capsys.readouterr().out == out.out
     assert "rclone diagnostic" in out.err
     first = runlog.log_path().read_text()
     assert "backup sync started" in first
@@ -106,7 +109,11 @@ def test_logged_failure_still_reaches_terminal(logged_config: Path, monkeypatch,
 
     monkeypatch.setattr(subprocess, "Popen", failed)
     assert cli.main(["--config", str(logged_config), "backup", "--all"]) == 1
-    assert "NAS unavailable" in capsys.readouterr().err
+    result = capsys.readouterr()
+    assert "NAS unavailable" in result.err
+    assert "FAILED" in result.out and "0 succeeded, 1 failed" in result.out
+    assert cli.main(["summary"]) == 0
+    assert capsys.readouterr().out == result.out
     log = runlog.log_path().read_text()
     assert "NAS unavailable" in log
     assert "backup sync failed" in log

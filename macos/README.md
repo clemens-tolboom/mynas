@@ -8,9 +8,13 @@ Use `--config` to select another file for one command.
 ```sh
 ./mynas --config /path/to/mynas.conf check
 ./mynas --config /path/to/mynas.conf backup --dry-run --all
+./mynas summary
+./mynas summary --list
 ```
 
-The plan displays equivalent rclone commands. Running those commands directly
+Use `./mynas summary --session ID` with an ID from `--list` to review
+a previous run offline. The backup plan displays equivalent rclone commands.
+Running those commands directly
 would **perform the sync**. Only the mynas dry run is a preview.
 
 When logging is enabled, `./mynas check` shows the log path. It defaults to

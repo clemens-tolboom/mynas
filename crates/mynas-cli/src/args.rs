@@ -1,9 +1,12 @@
+use mynas_core::summary::Selection;
 use std::path::PathBuf;
 
 pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
 
   check                              Validate settings and excludes, and show inactive sources
   list                               Show configured and inactive sources
+  summary [--list | --all | --date YYYYMMDD | --session ID]
+                                     Show the latest or selected backups from the log
   backup                             Same as list
   backup --dry-run (--all | --source ID) [-v|-vv]
                                      Print the sync plan without running it
@@ -40,6 +43,7 @@ pub enum Command {
     Help,
     Version,
     Check,
+    Summary(Selection),
     List,
     Preview {
         sources: Vec<String>,
@@ -79,6 +83,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--config" => config = Some(args.next().ok_or("--config requires a path")?.into()),
             "list" => break Command::List,
             "check" => break Command::Check,
+            "summary" => break summary(&mut args)?,
             "backup" => break backup(&mut args, verbosity)?,
             _ => {
                 if let Some(path) = arg.strip_prefix("--config=") {
@@ -95,6 +100,21 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
         return Err(format!("unexpected argument: {extra}"));
     }
     Ok(Args { config, command })
+}
+
+fn summary(args: &mut impl Iterator<Item = String>) -> Result<Command, String> {
+    let mode = match args.next().as_deref() {
+        None => Selection::Last,
+        Some("--list") => Selection::List,
+        Some("--all") => Selection::All,
+        Some("--date") => Selection::Date(args.next().ok_or("use --date YYYYMMDD")?),
+        Some("--session") => Selection::Session(args.next().ok_or("use --session ID")?),
+        Some("--help" | "-h") => return Ok(Command::Help),
+        Some(arg) if arg.starts_with("--date=") => Selection::Date(arg[7..].into()),
+        Some(arg) if arg.starts_with("--session=") => Selection::Session(arg[10..].into()),
+        Some(other) => return Err(format!("unsupported summary argument: {other}")),
+    };
+    Ok(Command::Summary(mode))
 }
 
 fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<Command, String> {

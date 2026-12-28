@@ -23,7 +23,7 @@ def open_log() -> TextIO:
     return path.open("a", encoding="utf-8", buffering=1)
 
 
-def record(log: TextIO | None, message: str) -> None:
+def record(log: TextIO | None, message: str, at: datetime | None = None) -> None:
     if log is not None:
-        now = datetime.now().astimezone().isoformat(timespec="seconds")
-        print(f"{now} {message}", file=log)
+        stamp = (at or datetime.now().astimezone()).isoformat(timespec="seconds")
+        log.write(f"{stamp} {message}\n")

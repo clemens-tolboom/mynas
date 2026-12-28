@@ -180,10 +180,9 @@ impl Fixture {
             self.command(&[args, &flags].concat(), 0)
         };
         let output = selected(&["backup"])?;
-        assert!(
-            output.find("device/test/current").unwrap()
-                < output.find("cloud/second/current").unwrap()
-        );
+        assert!(output.find("device/test").unwrap() < output.find("cloud/second").unwrap());
+        assert!(output.ends_with("2 succeeded, 0 failed\n"));
+        assert_eq!(self.command(&["summary"], 0)?, output);
         assert_eq!(
             selected(&["backup", "list"])?,
             "device/test no versions\ncloud/second no versions\n"
@@ -256,7 +255,10 @@ impl Fixture {
         fs::write(first.join("current"), "not a directory")?;
         fs::write(root.join("family/after.txt"), "still ran")?;
         let output = self.command(&["backup", "--all"], 1)?;
-        assert!(output.contains("ok: family: -> nas:home/backups/cloud/second/current"));
+        assert!(output.contains("FAILED"));
+        assert!(output.ends_with("1 succeeded, 1 failed\n"));
+        let summary = self.command(&["summary"], 0)?;
+        assert!(output.ends_with(&summary));
         assert!(output.contains("pruned: cloud/second 19980101-000000"));
         assert!(!output.contains("pruned: device/test"));
         assert!(bob.join("manual").is_dir());
@@ -281,7 +283,9 @@ impl Fixture {
             root.join("mynas.conf"),
             settings.replace("LOG_ENABLED=true", "LOG_ENABLED=false"),
         )?;
-        self.command(&["backup", "--source", "cloud/second"], 0)?;
+        let unlogged = self.command(&["backup", "--source", "cloud/second"], 0)?;
+        assert!(unlogged.ends_with("1 succeeded, 0 failed\n"));
+        assert_eq!(self.command(&["summary"], 0)?, summary);
         assert_eq!(fs::read_to_string(log)?, history);
         Ok(())
     }

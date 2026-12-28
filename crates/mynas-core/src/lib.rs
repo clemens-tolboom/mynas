@@ -19,6 +19,7 @@ pub mod config;
 pub mod plan;
 pub mod retention;
 pub mod sources;
+pub mod summary;
 
 /// Version of this library, independent of the calling application.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

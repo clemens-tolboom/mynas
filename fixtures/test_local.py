@@ -313,3 +313,43 @@ def test_disabled_log_and_unset_defaults(home, rust_cli):
     out, _ = compare(home, rust_cli, ["backup", "--all", "--dry-run"], 0)
     assert "--exclude /" not in out
     assert out.endswith("--create-empty-src-dirs\n")
+
+
+def test_summary_from_log_only(home, rust_cli):
+    (home / "settings/mynas/mynas.conf").unlink()
+    empty, _ = compare(home, rust_cli, ["summary"], 0)
+    assert empty == "No backup sessions found.\n"
+    log = home / "state/mynas/mynas.log"
+    log.parent.mkdir(parents=True)
+    log.write_bytes(
+        b"rclone noise \xff\n"
+        + b"""2026-12-27T23:59:55+01:00 backup sync started for device/mac (verbosity=1)
+2026-12-28T00:00:02+01:00 backup sync finished (exit=0) for device/mac
+2026-12-28T00:00:02+01:00 backup sync started for cloud/old (verbosity=1)
+2026-12-28T00:00:05+01:00 backup sync failed for cloud/old: private details
+2026-12-28T00:00:05+01:00 backup sync started for device/mac (verbosity=1)
+2026-12-28T00:00:08+01:00 backup sync finished (exit=0) for device/mac
+2026-12-28T00:00:09+01:00 backup list started for device/mac (verbosity=1)
+2026-12-28T00:00:10+01:00 session a begin
+2026-12-28T00:00:10+01:00 session a backup sync started for cloud/a (verbosity=1)
+2026-12-28T00:00:11+01:00 session b begin
+2026-12-28T00:00:11+01:00 session b backup sync started for cloud/b (verbosity=1)
+2026-12-28T00:00:12+01:00 session a backup sync finished (exit=0) for cloud/a
+2026-12-28T00:00:12+01:00 session a end
+"""
+    )
+    latest, _ = compare(home, rust_cli, ["summary"], 0)
+    assert "cloud/b" in latest and "INCOMPLETE" in latest and "cloud/a" not in latest
+    dated, _ = compare(home, rust_cli, ["summary", "--date", "20261227"], 0)
+    assert "00:00:10" in dated and "estimated grouping" in dated
+    assert "1 succeeded, 1 failed" in dated and "private details" not in dated
+    listing, _ = compare(home, rust_cli, ["summary", "--list"], 0)
+    assert len(listing.splitlines()) == 5
+    first = listing.splitlines()[1].split()[0]
+    assert compare(home, rust_cli, ["summary", "--session", first], 0)[0] == dated
+    all_runs, _ = compare(home, rust_cli, ["summary", "--all"], 0)
+    assert all_runs.count("Backup summary") == 4
+    one, _ = compare(home, rust_cli, ["summary", "--session", "a"], 0)
+    assert "cloud/a" in one and "00:00:02" in one and "cloud/b" not in one
+    compare(home, rust_cli, ["summary", "--date", "20260230"], 2)
+    compare(home, rust_cli, ["summary", "--session", "missing"], 2)

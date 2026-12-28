@@ -12,7 +12,7 @@ pub fn run(cfg: &Config, command: Backup) -> Result<ExitCode, Box<dyn std::error
         Backup::Search(path) => Action::Search(path),
     };
     let mut rc = Rclone::initialize()?;
-    let reports = rc.run(cfg, action, None)?;
+    let (reports, session) = rc.run(cfg, action, None)?;
     let multiple = reports.len() > 1;
     let mut failed = Vec::new();
     let mut code = 0;
@@ -31,8 +31,10 @@ pub fn run(cfg: &Config, command: Backup) -> Result<ExitCode, Box<dyn std::error
                 backup_dir,
                 pruned,
             }) => {
-                println!("ok: {origin} -> {current}");
-                println!("changed files -> {backup_dir}");
+                if cfg.log_verbosity >= 2 {
+                    println!("ok: {origin} -> {current}");
+                    println!("version directory -> {backup_dir}");
+                }
                 for stamp in pruned {
                     println!("pruned: {name} {stamp}");
                 }
@@ -69,6 +71,9 @@ pub fn run(cfg: &Config, command: Backup) -> Result<ExitCode, Box<dyn std::error
     {
         println!("not found: {}", path.display());
         return Ok(ExitCode::FAILURE);
+    }
+    if let Some(session) = session {
+        println!("{}", session.render(false));
     }
     Ok(ExitCode::from(code))
 }
