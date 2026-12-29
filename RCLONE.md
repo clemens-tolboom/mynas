@@ -137,14 +137,23 @@ Google account in the browser. Check it with `rclone lsd gdrive-alex:`.
 
 ### OneDrive photos
 
-Microsoft's [Photos view](https://support.microsoft.com/en-us/onedrive/sort-rename-or-move-photos-and-files-in-onedrive)
-collects images from multiple folders in **Files**. Configure the
-[OneDrive remote](https://rclone.org/onedrive/) for the intended drive
-and use its root, for example `SOURCE_REMOTE=onedrive-alex:`.
-One backup covers the accessible files across those folders, subject to
-your exclusions. It preserves file paths, so look under `current/Pictures/`
-for folders such as `Camera Roll` or `Samsung Gallery`. Gallery albums
-and favorites are separate from the folder structure.
+**A successful Files backup does not verify the [Photos gallery](https://onedrive.live.com/photos?photosData=%2Fphotos).**
+The [rclone OneDrive backend](https://rclone.org/onedrive/) lists drive
+paths. It has no documented gallery remote. The `photosData` part of
+the web address does not give rclone a folder to sync.
+
+For a photo visible only in Gallery, select it there and choose
+[Download](https://support.microsoft.com/en-us/onedrive/download-files-and-folders-from-onedrive-or-sharepoint).
+Export in dated batches to a separate folder. Keep the originals and
+back up that folder as a device source with its own backup ID. Verify
+the exported items on the NAS before counting them as protected.
+Keep manual exports outside `current/` because the next sync can remove
+files missing from its source.
+
+For **Files**, use the drive root, for example `SOURCE_REMOTE=onedrive-alex:`.
+Check folders such as `current/Pictures/Camera Roll` or
+`current/Pictures/Samsung Gallery` on the NAS. Matching dates or image
+counts alone cannot establish that these are the same photos as in Gallery.
 
 To check a folder, substitute the actual remote names, backup ID and
 folder path below. The first command lists folders. The second
@@ -158,8 +167,8 @@ rclone check "onedrive-alex:Pictures/Camera Roll" \
   --one-way --size-only
 ```
 
-For a missing photo, locate its original folder in OneDrive **Files**,
-check the account and review `excludes.txt`. A rule like
+If you can locate the photo in **Files**, check the account and review
+`excludes.txt`. A rule like
 `/Personal Vault/**` skips everything in that folder. For photos still
 on the phone, check [OneDrive camera backup](https://support.microsoft.com/en-us/onedrive/automatically-save-photos-videos-with-onedrive)
 and whether the upload finished.
