@@ -29,7 +29,9 @@ printed commands back into your terminal.** They would start a real sync.
 
 The [Rust CLI](RUST.md#try-the-local-commands) can also sync, prune and
 search history. Use `pixi run mynas-rs-local check` for a local check
-without building librclone. Python remains the default.
+without building librclone. For real backups with Rust, follow the
+[Linux and macOS build instructions](RUST.md#build-librclone).
+Python remains the default.
 
 ## Set up your first backup
 

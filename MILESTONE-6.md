@@ -3,7 +3,7 @@
 **Proposal for review** · [Rust migration plan](RUST.md#migration-order)
 
 Install the full Rust CLI on a desktop and run it from any directory.
-The build machine needs the [toolchain](GOBANG.md). The target machine
+The build machine needs the [toolchain](RUST.md#build-librclone). The target machine
 should need neither a checkout nor Git, Pixi, Python, Rust or Go.
 
 **Start with 6a on Apple silicon.** We can inspect and test an archive
@@ -17,7 +17,7 @@ Use the [CLI version](crates/mynas-cli/Cargo.toml) in the archive name.
 Record the core version and librclone pin separately in the release notes.
 
 Run `pixi run package-macos` from the repository root on Apple silicon.
-The task uses the toolchain in [GOBANG.md](GOBANG.md), the Rust standard
+The task uses the [Mac toolchain](RUST.md#set-up-a-new-machine), the Rust standard
 library notices from rust-docs and cached Cargo dependencies. It builds
 the CLI in a clean Cargo directory and writes the outputs to `dist/`.
 

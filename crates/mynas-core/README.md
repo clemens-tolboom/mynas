@@ -1,26 +1,49 @@
 # Testing the librclone binding
 
-For a first build on Apple silicon, follow the [Mac toolchain guide](../../GOBANG.md).
+Follow the [Linux and macOS build instructions](../../RUST.md#build-librclone)
+to install the tools, build the library and run the Rust tests.
 
-Run these commands from the repository root with Rust, Clippy, rustfmt and
-a host C compiler installed.
+## Build files and cache
+
+[The builder](../../bin/build_librclone.py) downloads the rclone tag in
+[`librclone.version`](librclone.version). It writes four files under
+`scratch/rust/<version>/darwin-arm64/` or `scratch/rust/<version>/linux-amd64/`.
+
+| File | Purpose |
+| --- | --- |
+| `librclone.a` | Static archive containing rclone and the Go runtime |
+| `librclone.h` | Generated C declarations for the exported functions |
+| `logging.go` | Copy of the [logging hook](librclone/logging.go) compiled into the archive |
+| `flags.json` | Go version and flags used for the build |
+
+Run `pixi run build-librclone` after changing the pin, hook, Go version
+or build flags, or clearing `scratch/`. The builder reuses matching
+outputs. [Cargo's build script](build.rs) locates the archive for the
+target, checks the hook and links the library without running Go.
+
+The build and release notice generator share the Go module cache at
+`scratch/go/pkg/mod`. The compiler cache stays in Go's usual location.
+Check the paths with `pixi run -e librclone go env GOPATH GOMODCACHE GOCACHE`.
+
+## How Rust calls Go
+
+The builder enables [cgo](https://pkg.go.dev/cmd/cgo) with `CGO_ENABLED=1`
+and runs `go build -buildmode=c-archive`. When upgrading rclone, compare the
+generated header with the handwritten declarations in [ffi.rs](src/ffi.rs).
+From the repository root, inspect the exports for the current pin.
 
 ```sh
-pixi run build-librclone
-pixi run check-rust
+grep '^extern .*Rclone' scratch/rust/"$(cat crates/mynas-core/librclone.version)"/*/librclone.h
 ```
 
-The first command uses a separate Pixi environment with Go. It fetches
-the [rclone module](https://github.com/rclone/rclone/tree/v1.76.1/librclone)
-at the tag in `librclone.version`. It builds a static library and its C
-header under `scratch/rust/<version>/<os>-<arch>/`. The archive includes
-[logging.go](librclone/logging.go). The builder keeps a copy alongside it
-to detect a stale build. Rerun `pixi run build-librclone` if the hook changes.
+[The Rust interface](src/lib.rs) calls `RcloneInitialize` once per process.
+For example, `Rclone::rpc` passes `core/version` and `{}` to `RcloneRPC`.
+Rust copies any returned string and releases the original with
+`RcloneFreeString`, including on failure. It checks for status 200 before
+reading the version from the JSON response. Dropping the binding calls
+`RcloneFinalize` after the last request.
 
-Repeat the second command during Rust development. It uses the installed
-Rust toolchain and links the existing archive without invoking Go. After
-clearing scratch or changing the pin, run the build again. When changing
-the version, check the generated `librclone.h` against `src/ffi.rs`.
+## Integration test
 
 The integration test starts a copy of the test binary with an empty
 configuration, a private home and an empty directory as its search path.
@@ -52,4 +75,4 @@ configuration directory during startup.
 | Target | librclone | Result |
 | --- | --- | --- |
 | `aarch64-apple-darwin` | v1.76.1 | Passed 2026-12-23 with Rust 1.100.1, Go 1.27.5 and Apple Clang 17 |
-| `x86_64-unknown-linux-gnu` | v1.76.1 | Pending a Linux test run |
+| `x86_64-unknown-linux-gnu` | v1.76.1 | Build succeeded 2026-12-28. Test results unconfirmed. |

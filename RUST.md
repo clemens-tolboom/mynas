@@ -31,9 +31,79 @@ Run `pixi run check-parity` to compare Python and Rust against the same
 temporary home directories. The tests compare exit codes and both output
 streams, normalize timestamps and verify that files stay unchanged.
 
+## Build librclone
+
+The full Rust CLI links rclone into the executable. Build the library
+on each machine you compile on. From the repository root, run these
+commands in order if you already have the tools installed.
+
+```sh
+pixi run build-librclone
+pixi run mynas-rs --version
+pixi run librclone-version
+pixi run check-rust
+```
+
+The first build needs internet access. Pixi supplies Python and Go in
+the `librclone` environment. The two version commands show the Rust
+package versions and rclone pin, then verify the linked library against
+that pin. After editing only Rust, repeat just `pixi run check-rust`.
+It runs rustfmt, Clippy and the tests. Look for `test local_rpc ... ok`.
+This test runs locally without a configured backup. `pixi run check`
+covers Python only.
+
+### Set up a new machine
+
+Install [Pixi](https://pixi.sh/latest/installation/) and the stable
+[Rust toolchain](https://rustup.rs/). You also need a native compiler.
+
+- **Apple silicon macOS** — Run `uname -m` to confirm `arm64`.
+  Check `xcode-select -p` and `/usr/bin/cc --version` for Apple's tools
+  and Apple Clang. If missing, run `xcode-select --install` and finish
+  the installer. The Command Line Tools are enough.
+- **x86-64 Linux** — Check that `uname -m` reports `x86_64`. Install
+  your distribution's C and C++ build tools, such as `build-essential`
+  on Debian or Ubuntu.
+
+Open a new terminal and check the tools.
+
+```sh
+pixi --version
+rustup show active-toolchain
+rustc --version
+cargo --version
+cargo fmt --version
+cargo clippy --version
+cc --version
+c++ --version
+```
+
+If needed, run `rustup component add rustfmt clippy`. Return to the
+folder containing `pixi.toml` and `Cargo.toml` and run the
+[build commands](#build-librclone).
+
+### Troubleshoot the build
+
+- **Go is missing from your shell.** Check Pixi's copy with
+  `pixi run -e librclone go version`.
+- **Cargo asks you to build librclone first.** Run
+  `pixi run build-librclone` again. The standalone `rclone version`
+  command only checks the separate executable. See the
+  [build files and cache](crates/mynas-core/README.md#build-files-and-cache)
+  for the expected output and when to rebuild.
+- **cgo cannot find the C compiler on macOS.** If the error names
+  `arm64-apple-darwin20.0.0-clang`, check `xcrun --find clang` and
+  `/usr/bin/clang --version`. The build defaults to `cc` and `c++`
+  unless your environment overrides them. To select Apple Clang for
+  one invocation, run the command below. It leaves cached builds intact.
+
+```sh
+CC=/usr/bin/clang CXX=/usr/bin/clang++ pixi run build-librclone
+```
+
 ## Run a Rust backup
 
-[Build librclone once](GOBANG.md), then use `mynas-rs` for the full CLI.
+[Build librclone once](#build-librclone), then use `mynas-rs` for the full CLI.
 It supports the same local commands. `--config` selects the mynas file.
 Remotes come from the usual rclone configuration or the file named by
 `RCLONE_CONFIG`. Replace `device/mac-mini` with an ID from your own list.
@@ -159,7 +229,7 @@ executable remains an option for desktops if embedding proves impractical.
 
 ## Run the isolated backups
 
-After [building librclone](GOBANG.md), run these from the project root.
+After [building librclone](#build-librclone), run these from the project root.
 
 ```sh
 pixi run check-rust
@@ -191,7 +261,8 @@ checks the preserved bytes before testing retention.
 The tests remove their own temporary directories.
 
 Both checks passed on Apple silicon macOS with librclone v1.76.1.
-Linux verification remains open.
+The Linux build succeeded on 2026-12-28. Results for both checks on Linux
+are still unconfirmed. The Linux machine has no backup configured yet.
 
 ## How pruning works
 

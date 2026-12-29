@@ -135,6 +135,35 @@ Name the remote `gdrive-alex`, choose [`drive`](https://rclone.org/drive/)
 and select the read-only scope `drive.readonly`. Sign in with the intended
 Google account in the browser. Check it with `rclone lsd gdrive-alex:`.
 
+### OneDrive photos
+
+Microsoft's [Photos view](https://support.microsoft.com/en-us/onedrive/sort-rename-or-move-photos-and-files-in-onedrive)
+collects images from multiple folders in **Files**. Configure the
+[OneDrive remote](https://rclone.org/onedrive/) for the intended drive
+and use its root, for example `SOURCE_REMOTE=onedrive-alex:`.
+One backup covers the accessible files across those folders, subject to
+your exclusions. It preserves file paths, so look under `current/Pictures/`
+for folders such as `Camera Roll` or `Samsung Gallery`. Gallery albums
+and favorites are separate from the folder structure.
+
+To check a folder, substitute the actual remote names, backup ID and
+folder path below. The first command lists folders. The second
+[checks](https://rclone.org/commands/rclone_check/) that each source
+file has a matching path and size on the NAS. Both are read-only.
+
+```sh
+rclone lsf onedrive-alex:Pictures --dirs-only
+rclone check "onedrive-alex:Pictures/Camera Roll" \
+  "nas-alex:home/backups/cloud/onedrive-alex/current/Pictures/Camera Roll" \
+  --one-way --size-only
+```
+
+For a missing photo, locate its original folder in OneDrive **Files**,
+check the account and review `excludes.txt`. A rule like
+`/Personal Vault/**` skips everything in that folder. For photos still
+on the phone, check [OneDrive camera backup](https://support.microsoft.com/en-us/onedrive/automatically-save-photos-videos-with-onedrive)
+and whether the upload finished.
+
 ## Add a cloud backup to mynas
 
 To extend the [first backup](README.md#set-up-your-first-backup) with
