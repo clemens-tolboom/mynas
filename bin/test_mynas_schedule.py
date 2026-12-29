@@ -52,7 +52,7 @@ class SettingsTests(unittest.TestCase):
     def test_no_automatic_run_or_invalid_boolean(self):
         with tempfile.TemporaryDirectory() as folder:
             local = Path(folder) / ".schedule.env"
-            for value in ("RUN=true", "STATIONARY=maybe", "SSID=", 'REMOTE="oops'):
+            for value in ("RUN=true", "STATIONARY=maybe", "SSID=", 'NAS_PROBE_PATH="oops'):
                 local.write_text(value)
                 with self.assertRaises(ValueError):
                     schedule.parse_args([], [TEMPLATE, local])
@@ -105,13 +105,13 @@ class ScheduleTests(unittest.TestCase):
     @patch.object(schedule, "nas_readable")
     @patch("subprocess.run")
     def test_stationary(self, run, probe, available, network, sources):
-        args = parse_defaults(["--stationary", "--remote", "test:home", "--mynas", "mynas"])
+        args = parse_defaults(["--stationary", "--nas-probe-path", "test:home", "--mynas", "mynas"])
         with tempfile.TemporaryDirectory() as folder:
             state = Path(folder)
             available.return_value = True
             probe.return_value = True
             schedule.check_once(args, state)
-            probe.assert_called_once_with(args.remote)
+            probe.assert_called_once_with("test:home")
             run.assert_not_called()
 
             args.run = True

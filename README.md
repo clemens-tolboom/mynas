@@ -217,7 +217,9 @@ files. The executable uses Python 3.9+ on Linux and macOS without Pixi.
   If `XDG_CONFIG_HOME` is set, use its `mynas/` directory instead.
   The checkout also reads this user file when no local override exists.
 
-Set `REMOTE` to your own rclone probe path and `SSID` to your Wi-Fi name.
+Set `NAS_PROBE_PATH` to an rclone folder the scheduler can list, such as
+`nas-alice:home`. If this check fails, all due backups wait for the next check.
+Set `SSID` to your Wi-Fi name.
 For a fixed machine, set `STATIONARY=true` to skip network identification.
 Use `MYNAS=auto` or specify the executable path relative to the settings file
 or as an absolute path. Command-line options take precedence.
@@ -233,7 +235,7 @@ Each source's interval starts when its scheduled backup succeeds.
 Failed sources stay due for the next check.
 
 For a fixed machine, check NAS access with `./bin/mynas-schedule.py --stationary`.
-Use `--remote` to override the read-only probe path.
+Use `--nas-probe-path` to override the read-only probe path.
 The backup destinations come from the source configs.
 
 To run due backups on that machine, use the following command.

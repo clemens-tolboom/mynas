@@ -117,9 +117,9 @@ def due_sources(args, state):
 
 
 # 4. Check read access using the user's existing rclone credentials.
-def nas_readable(remote):
+def nas_readable(probe_path):
     result = subprocess.run(
-        ["rclone", "lsd", remote, "--low-level-retries", "1", "--retries", "1"],
+        ["rclone", "lsd", probe_path, "--low-level-retries", "1", "--retries", "1"],
         stdout=subprocess.DEVNULL,
         stdin=subprocess.DEVNULL,
         timeout=30,
@@ -175,10 +175,10 @@ def check_once(args, state):
             report(False, "NAS probe skipped")
             return 0
 
-        if not nas_readable(args.remote):
-            print(f"[FAIL] Cannot read {args.remote}", file=sys.stderr)
+        if not nas_readable(args.nas_probe_path):
+            print(f"[FAIL] Cannot read {args.nas_probe_path}", file=sys.stderr)
             return 1
-        report(True, f"NAS read access to {args.remote}")
+        report(True, f"NAS read access to {args.nas_probe_path}")
         if not (allowed and available and due):
             return 0
 
@@ -192,7 +192,7 @@ def positive_hours(value):
     return hours
 
 
-SETTINGS = {"STATIONARY", "SSID", "REMOTE", "MYNAS", "DEVICE_HOURS", "CLOUD_HOURS"}
+SETTINGS = {"STATIONARY", "SSID", "NAS_PROBE_PATH", "MYNAS", "DEVICE_HOURS", "CLOUD_HOURS"}
 
 
 def settings_files(script, config_home):
@@ -269,8 +269,8 @@ def parse_args(argv=None, paths=None):
     )
     parser.add_argument("--ssid", default=settings["SSID"], help="allowed Wi-Fi name")
     parser.add_argument(
-        "--remote",
-        default=settings["REMOTE"],
+        "--nas-probe-path",
+        default=settings["NAS_PROBE_PATH"],
         help="rclone path to check for read access (does not change backup destinations)",
     )
     parser.add_argument(
