@@ -1,3 +1,0 @@
-# Patterns relative to the root of gdrive-alice:
-.DS_Store
-Thumbs.db

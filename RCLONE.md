@@ -138,12 +138,13 @@ Google account in the browser. Check it with `rclone lsd gdrive-alex:`.
 ### Find recent pictures on the NAS
 
 Start with OneDrive's **`Pictures/Camera Roll`**. The spelling is `Camera`.
-On the Mac mini, open these folders in Finder with **Go → Go to Folder**.
+Bob’s example paths use the Mac mini’s mounted NAS share. Substitute your
+backup IDs, then open the folders in Finder with **Go → Go to Folder**.
 
 | Source | Folder on the mounted NAS |
 |---|---|
-| OneDrive | `/Volumes/home/backups/cloud/microsoft-onedrive-clemens/current/Pictures/Camera Roll` |
-| Google Drive | `/Volumes/home/backups/cloud/google-drive-clemens/current/Google Photos` |
+| OneDrive | `/Volumes/home/backups/cloud/microsoft-onedrive-bob/current/Pictures/Camera Roll` |
+| Google Drive | `/Volumes/home/backups/cloud/google-drive-bob/current/Google Photos` |
 
 During the 2026-12-29 backup, the latest JPG, HEIC or PNG modification date
 in Camera Roll was 2021-08-25. Google Photos had year folders from 2009
@@ -194,17 +195,18 @@ If you can locate the photo in **Files**, check the account and review
 on the phone, check [OneDrive camera backup](https://support.microsoft.com/en-us/onedrive/automatically-save-photos-videos-with-onedrive)
 and whether the upload finished.
 
-#### Find recent photos in Saskia's OneDrive and check the NAS copy
+#### Find recent photos in Alice's OneDrive and check the NAS copy
 
+Replace Alice’s remote, NAS username and backup ID with your own.
 Run these read-only commands in the same terminal. Start at the drive
 root, then look inside Pictures. The last command searches the whole
 drive for files modified in the past 48 hours, including uploads outside
 Camera Roll.
 
 ```sh
-rclone lsd microsoft-onedrive-saskia:
-rclone lsd microsoft-onedrive-saskia:Pictures
-rclone lsl microsoft-onedrive-saskia: --max-age 48h
+rclone lsd microsoft-onedrive-alice:
+rclone lsd microsoft-onedrive-alice:Pictures
+rclone lsl microsoft-onedrive-alice: --max-age 48h
 ```
 
 `lsd` shows folders only. An empty listing can still mean there are
@@ -216,8 +218,8 @@ Quote the whole path and leave the space in `Camera Roll` unescaped.
 Inside double quotes, `Camera\ Roll` passes a literal backslash.
 
 ```sh
-camera="microsoft-onedrive-saskia:Pictures/Camera Roll"
-mirror="/Volumes/homes/saskia/backups/cloud/microsoft-onedrive-saskia/current"
+camera="microsoft-onedrive-alice:Pictures/Camera Roll"
+mirror="/Volumes/homes/alice/backups/cloud/microsoft-onedrive-alice/current"
 nas_camera="$mirror/Pictures/Camera Roll"
 
 rclone lsl "$camera"

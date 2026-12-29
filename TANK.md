@@ -48,7 +48,7 @@ not person-keyed: the tank is shared workspace.
 ## Cloud photos
 
 When looking for recent originals, check OneDrive's `Pictures/Camera Roll`
-under `backups/cloud/microsoft-onedrive-clemens/current/` first. The Google
+under `backups/cloud/microsoft-onedrive-bob/current/` first. The Google
 Drive mirror also has `current/Google Photos/`, with years 2009–2019 at the
 last inspection. See [the mounted paths and coverage notes](RCLONE.md#find-recent-pictures-on-the-nas).
 
@@ -79,8 +79,8 @@ Pick the pattern that matches the actual remote. Check with
 ## Commands
 
 ```bash
-rclone copy /sdcard/DCIM nas:/tank/clemens-phone/$(date +%F) --immutable --progress
-rclone check /sdcard/DCIM nas:/tank/clemens-phone/$(date +%F) --size-only
+rclone copy /sdcard/DCIM nas:/tank/bob-phone/$(date +%F) --immutable --progress
+rclone check /sdcard/DCIM nas:/tank/bob-phone/$(date +%F) --size-only
 ```
 
 Over plain SFTP, `rclone check` cannot use server-side hashes; use

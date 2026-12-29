@@ -1,0 +1,3 @@
+# Patterns relative to the root of gdrive-carol:
+.DS_Store
+Thumbs.db

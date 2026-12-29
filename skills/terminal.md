@@ -21,7 +21,7 @@ Run this in Apple Terminal and the affected app, close together in time.
 Substitute the remote for the account being tested.
 
 ```sh
-rclone lsd nas-clemens:home -vv --low-level-retries 1 --retries 1
+rclone lsd nas-bob:home -vv --low-level-retries 1 --retries 1
 ```
 
 Look for `backups`. If Apple Terminal works and another app fails,
@@ -31,10 +31,11 @@ Keep the NAS settings, IPv6 and backup paths unchanged while comparing.
 
 ## Check SFTP directly
 
-For the Clemens account on this Mac, run the following in Apple Terminal.
+In Apple Terminal, replace Bob’s example key path and login with the ones
+for the NAS account being tested.
 
 ```sh
-sftp -i ~/.ssh/id_ed25519_clemens_nas clemens@nasi.local
+sftp -i ~/.ssh/id_ed25519_bob_nas bob@nasi.local
 ```
 
 At the `sftp>` prompt, run each line separately.

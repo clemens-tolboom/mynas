@@ -1,0 +1,3 @@
+# Patterns relative to the root of google-drive-bob:
+.DS_Store
+Thumbs.db

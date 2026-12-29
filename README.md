@@ -218,7 +218,7 @@ files. The executable uses Python 3.9+ on Linux and macOS without Pixi.
   The checkout also reads this user file when no local override exists.
 
 Set `NAS_PROBE_PATH` to an rclone folder the scheduler can list, such as
-`nas-alice:home`. If this check fails, all due backups wait for the next check.
+`nas-carol:home`. If this check fails, all due backups wait for the next check.
 Set `SSID` to your Wi-Fi name.
 For a fixed machine, set `STATIONARY=true` to skip network identification.
 Use `MYNAS=auto` or specify the executable path relative to the settings file

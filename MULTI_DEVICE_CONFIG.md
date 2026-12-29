@@ -15,14 +15,15 @@ appear in run order. A device or cloud folder with both configuration files and 
 entry in `SOURCES` appears at the end with `(inactive)`. You can enable
 it by adding its ID to `SOURCES`.
 
-The Mac mini example has three sources. The first two share Clemens's NAS
-account. The third uses Alice's own login and NAS home.
+The Mac mini example has three sources. The first two share Bob's NAS
+account. The third uses Carol's own login and NAS home. Substitute your
+configured source IDs and remote names when following these examples.
 
 | Source | Reads from | Writes to |
 | --- | --- | --- |
-| `device/mac-mini` | `~` | `nas-clemens:home/backups/device/mac-mini/` |
-| `cloud/gdrive-clemens` | `gdrive-clemens:` | `nas-clemens:home/backups/cloud/gdrive-clemens/` |
-| `cloud/gdrive-alice` | `gdrive-alice:` | `nas-alice:home/backups/cloud/gdrive-alice/` |
+| `device/mac-mini` | `~` | `nas-bob:home/backups/device/mac-mini/` |
+| `cloud/gdrive-bob` | `google-drive-bob:` | `nas-bob:home/backups/cloud/gdrive-bob/` |
+| `cloud/gdrive-carol` | `gdrive-carol:` | `nas-carol:home/backups/cloud/gdrive-carol/` |
 
 For each source, mynas waits for the sync to finish. On success it prunes that
 source's history before starting the next source. A failed sync skips pruning.
@@ -53,10 +54,10 @@ containing the selected `mynas.conf` is the base for all source lookups.
 │       ├── config.conf
 │       └── excludes.txt
 └── cloud/
-    ├── gdrive-clemens/
+    ├── gdrive-bob/
     │   ├── config.conf
     │   └── excludes.txt
-    └── gdrive-alice/
+    └── gdrive-carol/
         ├── config.conf
         └── excludes.txt
 ```
@@ -74,15 +75,15 @@ LOG_VERBOSITY=1
 
 SOURCES=
     device/mac-mini
-    cloud/gdrive-clemens
-    cloud/gdrive-alice
+    cloud/gdrive-bob
+    cloud/gdrive-carol
 ```
 
 Indent one ID per line without commas. To pause a backup, put `#` before
 its ID. Keep at least one ID active. Existing single-line lists still work.
 
-Each SFTP login sees its own `home/`. Check `rclone lsd nas-clemens:home`
-and `rclone lsd nas-alice:home` before the first sync. The two remotes
+Each SFTP login sees its own `home/`. Check `rclone lsd nas-bob:home`
+and `rclone lsd nas-carol:home` before the first sync. The two remotes
 must sign in as the intended users.
 
 Each entry must be unique and have the form `device/name` or `cloud/name`.
@@ -92,8 +93,8 @@ part of the NAS path, so renaming it selects a different history.
 ### Local files in `device/mac-mini/config.conf`
 
 ```ini
-OWNER=clemens
-NAS_REMOTE=nas-clemens:
+OWNER=bob
+NAS_REMOTE=nas-bob:
 SOURCE_PATH=~
 EXCLUDE_TEMPLATE=macos
 ```
@@ -102,12 +103,12 @@ EXCLUDE_TEMPLATE=macos
 For example, `~/Documents/notes.txt` lands in
 `device/mac-mini/current/Documents/notes.txt`.
 
-### A family member's account in `cloud/gdrive-alice/config.conf`
+### A family member's account in `cloud/gdrive-carol/config.conf`
 
 ```ini
-OWNER=alice
-NAS_REMOTE=nas-alice:
-SOURCE_REMOTE=gdrive-alice:
+OWNER=carol
+NAS_REMOTE=nas-carol:
+SOURCE_REMOTE=gdrive-carol:
 ```
 
 - `OWNER` identifies the person in the check report.
@@ -153,22 +154,22 @@ Each source has its own mirror and dated versions. The paths below show
 the view through each person's SFTP login.
 
 ```text
-nas-clemens:home/backups/
+nas-bob:home/backups/
 ├── device/mac-mini/
 │   ├── current/
 │   └── versions/<stamp>/
-└── cloud/gdrive-clemens/
+└── cloud/gdrive-bob/
     ├── current/
     └── versions/<stamp>/
 
-nas-alice:home/backups/
-└── cloud/gdrive-alice/
+nas-carol:home/backups/
+└── cloud/gdrive-carol/
     ├── current/
     └── versions/<stamp>/
 ```
 
-The previous Mac layout was `homes/clemens/backups/device-mac-mini/`.
-The new layout uses `nas-clemens:home/backups/device/mac-mini/`. mynas does
+The previous Mac layout was `homes/bob/backups/device-mac-mini/`.
+The new layout uses `nas-bob:home/backups/device/mac-mini/`. mynas does
 not move, delete or import the old tree. To retain that history, plan any
 move of `current/` and `versions/` separately before the first new sync.
 
@@ -209,7 +210,7 @@ mynas list
 mynas backup
 mynas check
 mynas backup --all --dry-run
-mynas backup --source cloud/gdrive-alice --dry-run
+mynas backup --source cloud/gdrive-carol --dry-run
 mynas backup list --source device/mac-mini
 mynas backup search Documents/notes.txt
 ```
@@ -217,7 +218,7 @@ mynas backup search Documents/notes.txt
 To retry two sources, preview the selection first. Omit `--dry-run` to sync.
 
 ```sh
-mynas backup --dry-run --source cloud/gdrive-clemens --source cloud/gdrive-alice
+mynas backup --dry-run --source cloud/gdrive-bob --source cloud/gdrive-carol
 ```
 
 Repeat `--source` for each ID. The same selection works with `backup list`
