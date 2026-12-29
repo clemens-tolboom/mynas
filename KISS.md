@@ -10,6 +10,7 @@ OMG so much info after this block
 
 ## NAS
 
+- backup data is stored in user home
 - created ssh key for particular user-nas combination 
 - make sure user has sftp connection to NAS
 - 
