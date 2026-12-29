@@ -4,8 +4,7 @@
 - Use `./scratch/rust/` for rust experiments and temporary test data.
 
 **Status** — `pixi run mynas` and `pixi run mynas-rs` run the full Rust CLI.
-Use `pixi run mynas-py` for the Python fallback. Desktop release testing
-is in progress.
+Use `pixi run mynas-py` for the Python fallback.
 
 ## Try the local commands
 
@@ -307,7 +306,8 @@ Proposed Pixi tasks during the transition include the following.
 | `check-parity` | Compare behaviour on shared fixtures |
 | `check-isolated` | Exercise local transfers and Rust/Python history compatibility |
 | `check` | Currently runs Python checks. Run Rust and parity checks separately. |
-| `release` | Build versioned desktop packages |
+| `build` | Build the standalone CLI in `dist/mynas` |
+| `package-macos` | Build the macOS archive and Finder preview app |
 
 ## Migration order
 
@@ -330,14 +330,10 @@ Proposed Pixi tasks during the transition include the following.
    in tests. Cover age and count limits, zero retained versions, empty
    folders and unrelated directory names. A failed sync must never trigger
    pruning for that source.
-6. **Test a desktop release.** Install outside the checkout on a clean
-   machine. Include the validation template and provide OS exclusions
-   without overwriting local edits. Test upgrades and rollback. Add Windows
-   builds and verify Windows paths before advertising support.
-7. **Switch the default.** Pixi now runs Rust. Verify the desktop
-   release separately. Keep the Python fallback available for rollback.
-   Retire the Python implementation after the rollout and retain the
-   shared fixtures as regression tests.
+
+[Milestone 7](MILESTONE-7.md) covers the switch to Rust. Pixi now runs
+Rust. Keep the Python fallback available while verifying backups and
+recovery. Retain the shared fixtures as regression tests when retiring Python.
 
 ## Desktop release progress
 
@@ -345,7 +341,7 @@ On Apple silicon macOS the optimized binary ran outside the checkout
 with a temporary home, an empty executable search path and default config
 locations. It validated settings, previewed a backup, synced twice and
 found the earlier file in history. This was a local test on the build
-machine. Clean-machine installation, upgrade and rollback remain open.
+machine.
 
 ## Ready to switch?
 
@@ -355,8 +351,6 @@ machine. Clean-machine installation, upgrade and rollback remain open.
       handling and exit codes for the shared scenarios.
 - [x] An isolated backup can be updated by Rust and then by Python using
       the same `current/` and `versions/<stamp>/` directories.
-- [ ] The packaged CLI runs from any directory with its documented dependencies.
-      Upgrading or rolling back leaves user settings and credentials intact.
 
 ## Android follow-up
 

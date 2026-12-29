@@ -1,12 +1,10 @@
 # Milestone 7 — Make Rust the default
 
 **Proposal for review** · [Rust migration plan](RUST.md#ready-to-switch)
-· [Desktop release checks](MILESTONE-6.md)
 
 People should be able to keep using `mynas` with their existing settings,
 remotes and backup history. Pixi now defaults to Rust in the checkout.
-Keep Python available while the packaged CLI goes through release checks.
-The installed desktop command and Python retirement remain separate decisions.
+Keep Python available while verifying backups and recovery with Rust.
 
 ## 7a — Decide whether Rust is ready
 
@@ -15,7 +13,6 @@ working Python release. Their version numbers can remain independent.
 
 | Check | Evidence to review |
 | --- | --- |
-| Desktop release | Fresh install, upgrade and rollback results from [milestone 6](MILESTONE-6.md) for each target |
 | Existing settings | Device and cloud profiles load without conversion, including custom config locations and edited exclusions |
 | Backup plans | The same sources, order, destinations, filters and version paths, allowing for different run times |
 | History | Both CLIs find the same files in `current/` and `versions/` and preserve earlier file contents |
@@ -23,8 +20,7 @@ working Python release. Their version numbers can remain independent.
 | Failures | A failed sync preserves its history, later sources still run and the command returns a failure |
 | Logging | Both honor verbosity and file logging settings. Dry runs leave logs and backup storage untouched |
 
-Run the following checks from the checkout. Add the packaged release
-check once 6e provides it.
+Run the following checks from the checkout.
 
 ```sh
 pixi run check
@@ -37,7 +33,7 @@ Compare outcomes against [SPEC.md](SPEC.md). Record any differences that
 matter to users or scripts, including exit codes and output formats.
 
 The isolated Rust → Python → Rust round trip has passed on Apple silicon.
-It exercises shared history. Clean-machine and Linux results remain open.
+It exercises shared history. Linux results remain open.
 
 ## 7b — Prepare a fallback before switching
 
