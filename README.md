@@ -20,8 +20,8 @@ and run this from the project root.
 pixi run build
 ```
 
-This builds or reuses librclone and produces `target/release/mynas`.
-Check it with `./target/release/mynas --version`.
+This builds or reuses librclone and puts the standalone executable in
+`dist/mynas`. Check it with `./dist/mynas --version`.
 
 ## Try it without touching the NAS
 

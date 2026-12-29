@@ -35,7 +35,7 @@ streams, normalize timestamps and verify that files stay unchanged.
 
 Run `pixi run build` on x86-64 Linux or Apple silicon macOS. Pixi runs
 `build-librclone` automatically, then builds the optimized executable at
-`target/release/mynas`. For the macOS archive and Finder preview app,
+`dist/mynas`. For the macOS archive and Finder preview app,
 use `pixi run package-macos`.
 
 ## Build librclone
