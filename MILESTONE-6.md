@@ -7,8 +7,8 @@ The build machine needs the [toolchain](RUST.md#build-librclone). The target mac
 should need neither a checkout nor Git, Pixi, Python, Rust or Go.
 
 **Start with 6a on Apple silicon.** We can inspect and test an archive
-without changing anyone's installation. Python stays the default until
-[milestone 7](MILESTONE-7.md).
+without changing anyone's installation. The [Pixi switch](MILESTONE-7.md)
+only affects commands run through Pixi in the checkout.
 
 ## 6a — Build a versioned archive
 

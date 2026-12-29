@@ -15,7 +15,9 @@ You can check the folder names before setting up a backup.
 
 Install [Pixi](https://pixi.sh/latest/installation/). The project supports
 Apple silicon Macs and 64-bit x86 Linux. Open a terminal in the project
-folder, where you see `pixi.toml`. Run the following commands there.
+folder, where you see `pixi.toml`. **`pixi run mynas` runs Rust.**
+On a new checkout, [set up Rust and build librclone](RUST.md#build-librclone)
+first. To use the Python fallback, substitute `pixi run mynas-py` below.
 
 ```sh
 pixi run mynas --config config/dist.mynas.conf check
@@ -27,11 +29,8 @@ would go. The second prints the rclone commands mynas would run. Neither
 connects to the NAS or lists which files would change. **Don't paste the
 printed commands back into your terminal.** They would start a real sync.
 
-The [Rust CLI](RUST.md#try-the-local-commands) can also sync, prune and
-search history. Use `pixi run mynas-rs-local check` for a local check
-without building librclone. For real backups with Rust, follow the
-[Linux and macOS build instructions](RUST.md#build-librclone).
-Python remains the default.
+For [local Rust checks](RUST.md#try-the-local-commands) without building
+librclone, use `pixi run mynas-rs-local check`.
 
 ## Set up your first backup
 
@@ -174,7 +173,8 @@ Keep at least one source active. Single-line comma-separated lists still work.
 
 | I want to… | Command |
 | --- | --- |
-| Show the Python CLI version | `pixi run mynas --version` |
+| Show the Rust CLI, core and librclone versions | `pixi run mynas --version` |
+| Show the Python fallback version | `pixi run mynas-py --version` |
 | Show backup IDs | `pixi run mynas list` or `pixi run mynas backup` |
 | Check my settings | `pixi run mynas check` |
 | Preview one source | `pixi run mynas backup --source device/laptop-docs --dry-run` |

@@ -4,11 +4,9 @@
 · [Desktop release checks](MILESTONE-6.md)
 
 People should be able to keep using `mynas` with their existing settings,
-remotes and backup history. Switch the default only after the packaged
-Rust CLI passes the release checks. Keep Python available during rollout.
-
-**Two separate decisions** — when to start using Rust by default, and
-when to retire Python. This proposal leaves both decisions open.
+remotes and backup history. Pixi now defaults to Rust in the checkout.
+Keep Python available while the packaged CLI goes through release checks.
+The installed desktop command and Python retirement remain separate decisions.
 
 ## 7a — Decide whether Rust is ready
 
@@ -43,11 +41,9 @@ It exercises shared history. Clean-machine and Linux results remain open.
 
 ## 7b — Prepare a fallback before switching
 
-- [ ] Save the last working Python release and its dependency lockfile.
-      Record how to launch it explicitly, including the rclone executable
-      it needs. Keep this environment available on the first test machine.
-- [ ] Give Python a distinct command during the transition. Verify that
-      `--version` identifies the requested implementation from a fresh shell.
+- [x] Tag the last Python default and its lockfile as `v0.1.33`.
+- [x] Verify `pixi run mynas-py --version` runs Python. Its backups
+      still require the standalone rclone executable.
 - [ ] Rehearse switching back using disposable local remotes. Confirm that
       Python can read history written by the packaged Rust release.
 
@@ -58,14 +54,13 @@ or select a previously verified Rust release.
 ## 7c — Switch one machine first
 
 Installing a desktop command and changing a Pixi task are separate actions.
-The following names are proposed for the transition.
 
-| Command | Today | During rollout |
-| --- | --- | --- |
-| `mynas` outside the checkout | Depends on the user's PATH | Installed Rust release on opted-in machines |
-| `pixi run mynas` | Python | Rust once the default changes in the checkout |
-| `pixi run mynas-rs` | Rust | Keep as an explicit Rust command |
-| `pixi run mynas-py` | Proposed | Explicit Python fallback in the checkout |
+| Command | Current behavior |
+| --- | --- |
+| `mynas` outside the checkout | Depends on the user's PATH |
+| `pixi run mynas` | Full Rust CLI |
+| `pixi run mynas-rs` | Explicit Rust command |
+| `pixi run mynas-py` | Python fallback |
 
 1. Wait for any running backup to finish. Record which executable is
    active and how to restore it. Check any jobs that use an absolute path.
@@ -73,14 +68,11 @@ The following names are proposed for the transition.
    Compare the destination, filters and retention settings before syncing.
 3. On the first planned backup, run that source once. Inspect its log,
    mirror and saved versions. Verify a known file with `backup search`.
-4. Review the result before switching additional devices or the Pixi task.
+4. Review the result before switching additional devices.
    Update the installation guide, command examples and release notes.
 
 Keep a single writer for each destination. Never run both implementations
 against the same live source to compare their behavior.
-
-**For review** — Should the checkout switch after the first successful
-desktop rollout, or wait until both macOS and Linux have passed?
 
 ## 7d — Roll back if needed
 

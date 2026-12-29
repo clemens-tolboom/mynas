@@ -64,7 +64,7 @@ configuration directory during startup.
 - [mynas-core](Cargo.toml) and [mynas-cli](../mynas-cli/Cargo.toml)
   each set their own package version. Bump only the crate that changed.
 - The [Python CLI](../../pyproject.toml) keeps its own release version
-  during the Rust migration. `pixi run mynas` still runs Python.
+  during the Rust migration. Run it with `pixi run mynas-py`.
 - [librclone.version](librclone.version) pins the rclone source tag.
   After building the library, `pixi run librclone-version` enables the
   `librclone` Cargo feature in a separate program. It calls `core/version`

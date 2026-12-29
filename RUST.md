@@ -3,9 +3,9 @@
 - Follow [pixi skills](skills/pixi.md) for tooling and project tasks.
 - Use `./scratch/rust/` for rust experiments and temporary test data.
 
-**Status** — Python remains the default CLI. `pixi run mynas-rs` now
-supports real backups, pruning, version listing and search. Desktop
-release testing is in progress.
+**Status** — `pixi run mynas` and `pixi run mynas-rs` run the full Rust CLI.
+Use `pixi run mynas-py` for the Python fallback. Desktop release testing
+is in progress.
 
 ## Try the local commands
 
@@ -292,7 +292,8 @@ Proposed Pixi tasks during the transition include the following.
 
 | Task | Purpose |
 | --- | --- |
-| `mynas` | Keep running Python until the switch |
+| `mynas` | Run the full Rust CLI with librclone |
+| `mynas-py` | Run the Python fallback |
 | `mynas-rs` | Run the full Rust CLI with librclone |
 | `mynas-rs-local` | Check, list or preview without a native archive |
 | `check-python`, `check-rust` | Run each implementation's tests and lint checks |
@@ -326,8 +327,8 @@ Proposed Pixi tasks during the transition include the following.
    machine. Include the validation template and provide OS exclusions
    without overwriting local edits. Test upgrades and rollback. Add Windows
    builds and verify Windows paths before advertising support.
-7. **Switch the default.** Once the checks below pass, make `mynas` run
-   Rust. Keep the last working Python release available for rollback.
+7. **Switch the default.** Pixi now runs Rust. Verify the desktop
+   release separately. Keep the Python fallback available for rollback.
    Retire the Python implementation after the rollout and retain the
    shared fixtures as regression tests.
 
