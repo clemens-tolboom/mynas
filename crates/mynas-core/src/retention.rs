@@ -103,7 +103,7 @@ mod tests {
 
     #[cfg(feature = "librclone")]
     #[test]
-    fn matches_python_deletion_plans() {
+    fn matches_retention_fixtures() {
         let history: serde_json::Value =
             serde_json::from_str(include_str!("../../../fixtures/retention.json")).unwrap();
         let names: Vec<String> = serde_json::from_value(history["directories"].clone()).unwrap();

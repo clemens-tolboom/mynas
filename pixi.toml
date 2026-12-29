@@ -3,17 +3,13 @@ authors = ["Clemens Tolboom <clemens@build2be.com>"]
 channels = ["conda-forge"]
 name = "mynas"
 platforms = ["osx-arm64", "linux-64"]
-version = "0.1.35"
+version = "0.1.36"
 
 [dependencies]
 python = "3.15.*"
 
-[pypi-dependencies]
-mynas = { path = ".", editable = true }
-
 [feature.dev.dependencies]
 ruff = "*"
-pytest = "*"
 
 [feature.librclone.dependencies]
 go = ">=1.26,<2"
@@ -29,18 +25,14 @@ package-macos = { cmd = "python bin/package_macos.py", depends-on = ["build-libr
 
 [feature.dev.tasks]
 mynas = "cargo run --quiet --locked -p mynas-cli --features librclone --"
-mynas-py = "mynas"
-mynas-rs = "cargo run --quiet --locked -p mynas-cli --features librclone --"
-mynas-rs-local = "cargo run --quiet --locked -p mynas-cli --"
+mynas-local = "cargo run --quiet --locked -p mynas-cli --"
 librclone-version = { cmd = "cargo run --quiet --locked -p mynas-cli --features librclone --example librclone_version", env = { RCLONE_CONFIG = "/dev/null" } }
-lint = "ruff check ."
-format = "ruff format ."
-test = "pytest -q"
-check-python = { depends-on = ["lint", "test"] }
-check-parity = "pytest -q fixtures"
-check-isolated = { cmd = "cargo test --locked --workspace --features librclone --test librclone --test isolated", env = { RCLONE_CONFIG = "/dev/null", MYNAS_TEST_INTEROP = "1" } }
+lint = "ruff check bin && cargo clippy --workspace --all-targets --all-features --locked"
+format = "cargo fmt --all"
+test = { cmd = "cargo test --locked --workspace --all-features", env = { RCLONE_CONFIG = "/dev/null" } }
+check-isolated = { cmd = "cargo test --locked --workspace --features librclone --test librclone --test isolated", env = { RCLONE_CONFIG = "/dev/null" } }
 check-rust = { cmd = "cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features --locked && cargo test --workspace --all-features --locked", env = { RCLONE_CONFIG = "/dev/null" } }
-check = { depends-on = ["check-python"] }
+check = { cmd = "ruff check bin && ruff format --check bin", depends-on = ["check-rust"] }
 
 [environments]
 default = { features = ["dev"], solve-group = "default" }

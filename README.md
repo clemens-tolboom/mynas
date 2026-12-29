@@ -29,7 +29,7 @@ Install [Pixi](https://pixi.sh/latest/installation/). The project supports
 Apple silicon Macs and 64-bit x86 Linux. Open a terminal in the project
 folder, where you see `pixi.toml`. **`pixi run mynas` runs Rust.**
 On a new checkout, [set up Rust and build librclone](RUST.md#build-librclone)
-first. To use the Python fallback, substitute `pixi run mynas-py` below.
+first.
 
 ```sh
 pixi run mynas --config config/dist.mynas.conf check
@@ -42,7 +42,7 @@ connects to the NAS or lists which files would change. **Don't paste the
 printed commands back into your terminal.** They would start a real sync.
 
 For [local Rust checks](RUST.md#try-the-local-commands) without building
-librclone, use `pixi run mynas-rs-local check`.
+librclone, use `pixi run mynas-local check`.
 
 ## Set up your first backup
 
@@ -186,7 +186,6 @@ Keep at least one source active. Single-line comma-separated lists still work.
 | I want to… | Command |
 | --- | --- |
 | Show the Rust CLI, core and librclone versions | `pixi run mynas --version` |
-| Show the Python fallback version | `pixi run mynas-py --version` |
 | Show backup IDs | `pixi run mynas list` or `pixi run mynas backup` |
 | Check my settings | `pixi run mynas check` |
 | Preview one source | `pixi run mynas backup --source device/laptop-docs --dry-run` |
@@ -221,14 +220,14 @@ pixi run mynas summary --date 20261228  # Local start date
 pixi run mynas summary --all            # Every logged session
 ```
 
-The installed `mynas-rs summary` reads the same log. A missing finish
+The standalone `./dist/mynas summary` reads the same log. A missing finish
 record can mean a backup is still running or was interrupted. Older logs
 have no session IDs. The report marks their grouping as estimated.
 
 ## Watch a backup
 
-Python and Rust use the same rclone verbosity levels. Set `LOG_VERBOSITY`
-in `mynas.conf` for routine backups, or override it for one run.
+Set `LOG_VERBOSITY` in `mynas.conf` for routine backups, or override it
+for one run.
 
 | Setting | CLI override | What you'll see |
 |---|---|---|
@@ -270,6 +269,9 @@ copy. Search using the path **relative to the source folder**. Here,
 ```sh
 pixi run mynas backup search notes.txt --source device/laptop-docs
 ```
+
+For a filename starting with a dash, put the options first and use
+`--` before the name, as in `pixi run mynas backup search -- -dash.txt`.
 
 | Search result | Where to look inside the backup folder |
 | --- | --- |

@@ -139,11 +139,9 @@ Restore files manually from the NAS.
 
 ## Shared library
 
-One Python package holds all logic.
-
-Each device gets a thin entry point only.
-
-Later possible: Rust or mobile wrappers, same rules.
+The Rust crate `mynas-core` handles configuration, backup plans, transfers,
+retention and history. The `mynas-cli` crate provides the `mynas` command.
+The standalone executable embeds librclone.
 
 ## Out of scope for v0.1
 

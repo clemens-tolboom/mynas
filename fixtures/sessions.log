@@ -1,0 +1,13 @@
+2026-12-27T23:59:55+01:00 backup sync started for device/mac (verbosity=1)
+2026-12-28T00:00:02+01:00 backup sync finished (exit=0) for device/mac
+2026-12-28T00:00:02+01:00 backup sync started for cloud/old (verbosity=1)
+2026-12-28T00:00:05+01:00 backup sync failed for cloud/old: private details
+2026-12-28T00:00:05+01:00 backup sync started for device/mac (verbosity=1)
+2026-12-28T00:00:08+01:00 backup sync finished (exit=0) for device/mac
+2026-12-28T00:00:09+01:00 backup list started for device/mac (verbosity=1)
+2026-12-28T00:00:10+01:00 session a begin
+2026-12-28T00:00:10+01:00 session a backup sync started for cloud/a (verbosity=1)
+2026-12-28T00:00:11+01:00 session b begin
+2026-12-28T00:00:11+01:00 session b backup sync started for cloud/b (verbosity=1)
+2026-12-28T00:00:12+01:00 session a backup sync finished (exit=0) for cloud/a
+2026-12-28T00:00:12+01:00 session a end

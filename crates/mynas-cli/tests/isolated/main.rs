@@ -47,18 +47,13 @@ impl Drop for Fixture {
 }
 
 impl Fixture {
-    fn python_round_trip(&self) -> Result<()> {
-        // Only Python needs the rclone executable. Use a fixed, distinct stamp
-        // so the test never waits on or changes the host clock.
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/interop.py");
-        let status = self
-            .isolated(Path::new("python"))
-            .env("PATH", env::var_os("PATH").ok_or("missing PATH")?)
-            .args(["-I", "-B"])
-            .arg(script)
-            .arg(env!("CARGO_BIN_EXE_mynas"))
-            .status()?;
-        assert!(status.success(), "Python interop failed: {status}");
+    fn check_existing_history(&self) -> Result<()> {
+        // Model a pre-migration snapshot with a fixed, distinct timestamp.
+        let base = self.0.join("nas/home/backups/cloud/second");
+        let old = base.join("versions/20000101-000000");
+        fs::create_dir_all(&old)?;
+        fs::rename(base.join("current/keep.tmp"), old.join("keep.tmp"))?;
+        fs::write(base.join("current/keep.tmp"), "legacy update")?;
         let search = ["backup", "search", "keep.tmp", "--source", "cloud/second"];
         assert_eq!(self.command(&search, 0)?, "current\n20000101-000000\n");
         fs::write(self.0.join("family/keep.tmp"), "updated again with Rust")?;
@@ -67,16 +62,15 @@ impl Fixture {
         let hits: Vec<_> = hits.lines().collect();
         assert_eq!(hits.len(), 3);
         assert_eq!(&hits[..2], ["current", "20000101-000000"]);
-        let base = self.0.join("nas/home/backups/cloud/second");
+        assert_eq!(fs::read_to_string(old.join("keep.tmp"))?, "public");
         assert_eq!(
             fs::read_to_string(base.join("versions").join(hits[2]).join("keep.tmp"))?,
-            "Python update"
+            "legacy update"
         );
         assert_eq!(
             fs::read_to_string(base.join("current/keep.tmp"))?,
             "updated again with Rust"
         );
-        println!("Rust → Python → Rust round trip passed");
         Ok(())
     }
 
@@ -153,6 +147,7 @@ impl Fixture {
         fs::write(root.join("cloud/second/excludes.txt"), "*.private\n")?;
         let input = root.join("local files");
         fs::write(input.join("sample.txt"), "original")?;
+        fs::write(input.join("-dash.txt"), "literal filename")?;
         fs::write(input.join("skip.tmp"), "device only")?;
         fs::write(root.join("family/keep.tmp"), "public")?;
         fs::write(root.join("family/skip.private"), "private")?;
@@ -233,10 +228,22 @@ impl Fixture {
         };
         assert_eq!(search("sample.txt", 0)?, format!("current\n{stamp}\n"));
         assert_eq!(search("unknown", 1)?, "not found: unknown\n");
+        assert_eq!(
+            self.command(
+                &[
+                    "backup",
+                    "search",
+                    "--source",
+                    "device/test",
+                    "--",
+                    "-dash.txt"
+                ],
+                0
+            )?,
+            "current\n"
+        );
         search("../escape", 2)?;
-        if env::var_os("MYNAS_TEST_INTEROP").is_some() {
-            self.python_round_trip()?;
-        }
+        self.check_existing_history()?;
 
         let bob = second.parent().unwrap().join("versions");
         let saved = bob.join("19980101-000000");

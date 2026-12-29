@@ -1,9 +1,8 @@
 # python
 
 - env and deps: pixi only
-- code lives in `src/mynas/`
-- format and lint: `ruff`
-- tests: `pytest`, in `tests/`
+- Python is for the build, packaging and commit tools in `bin/`
+- run `pixi run ruff check bin` and `pixi run ruff format --check bin`
 - type hints welcome, `mypy` optional
 - prefer stdlib, add a dep only when it earns its place
 - one job per module, small files

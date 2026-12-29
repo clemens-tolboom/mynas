@@ -13,6 +13,7 @@ pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
   backup (--all | --source ID)       Sync and prune after successful transfer
   backup list [--source ID]          List version folders
   backup search PATH [--source ID]   Find a path in current and versions
+  backup search [--source ID] -- PATH  Search for a name starting with a dash
   --source ID                        Repeat for multiple sources in SOURCES order
   -v, --verbose                      INFO, repeat for DEBUG (-vv or -v -v)
                                      Overrides LOG_VERBOSITY (0, 1 or 2)
@@ -136,6 +137,10 @@ fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<
                 );
             }
             "list" | "search" if subcommand.is_none() => subcommand = Some(arg),
+            "--" if subcommand.as_deref() == Some("search") && path.is_none() => {
+                path = args.next().filter(|s| !s.is_empty()).map(PathBuf::from);
+                break;
+            }
             _ => {
                 if let Some(id) = arg.strip_prefix("--source=") {
                     if id.is_empty() {
@@ -205,6 +210,9 @@ mod tests {
             "backup --dry-run search x",
             "backup search --source cloud/a",
             "backup search x y",
+            "backup search --",
+            "backup search -- -dash.txt --all",
+            "backup -- --all",
             "backup --dry-run --source",
         ] {
             assert!(

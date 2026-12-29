@@ -76,7 +76,7 @@ pub fn run(command: Command, path: Option<PathBuf>) -> ExitCode {
     #[cfg(not(feature = "librclone"))]
     {
         eprintln!(
-            "This build has no librclone support. Use pixi run mynas-rs or build with --features librclone."
+            "This build has no librclone support. Use pixi run mynas or build with --features librclone."
         );
         ExitCode::from(2)
     }

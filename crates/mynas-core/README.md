@@ -52,19 +52,17 @@ method and repeats the listing. It then verifies a real local sync and
 the contents of the version history. The parent removes only its test directory.
 
 See [isolated backups](../../RUST.md#run-the-isolated-backups) for the
-multi-source failure test and the Rust/Python round trip.
+multi-source failure test and existing backup history checks.
 
 ## Which versions am I using?
 
-Run `pixi run mynas-rs --version` for the two package versions and the
-library pin. Use `pixi run mynas-rs-local --version` without an archive.
+Run `pixi run mynas --version` for the two package versions and the
+library pin. Use `pixi run mynas-local --version` without an archive.
 That build leaves out the Go runtime, which can create an rclone
 configuration directory during startup.
 
 - [mynas-core](Cargo.toml) and [mynas-cli](../mynas-cli/Cargo.toml)
   each set their own package version. Bump only the crate that changed.
-- The [Python CLI](../../pyproject.toml) keeps its own release version
-  during the Rust migration. Run it with `pixi run mynas-py`.
 - [librclone.version](librclone.version) pins the rclone source tag.
   After building the library, `pixi run librclone-version` enables the
   `librclone` Cargo feature in a separate program. It calls `core/version`
