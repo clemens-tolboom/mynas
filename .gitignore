@@ -9,3 +9,6 @@ dist/
 # project
 /scratch
 /target/
+
+# Local scheduler settings
+/.schedule.env

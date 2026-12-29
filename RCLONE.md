@@ -135,6 +135,27 @@ Name the remote `gdrive-alex`, choose [`drive`](https://rclone.org/drive/)
 and select the read-only scope `drive.readonly`. Sign in with the intended
 Google account in the browser. Check it with `rclone lsd gdrive-alex:`.
 
+### Find recent pictures on the NAS
+
+Start with OneDrive's **`Pictures/Camera Roll`**. The spelling is `Camera`.
+On the Mac mini, open these folders in Finder with **Go → Go to Folder**.
+
+| Source | Folder on the mounted NAS |
+|---|---|
+| OneDrive | `/Volumes/home/backups/cloud/microsoft-onedrive-clemens/current/Pictures/Camera Roll` |
+| Google Drive | `/Volumes/home/backups/cloud/google-drive-clemens/current/Google Photos` |
+
+During the 2026-12-29 backup, the latest JPG, HEIC or PNG modification date
+in Camera Roll was 2021-08-25. Google Photos had year folders from 2009
+through 2019. Here `current/` means the latest mirror. Check a known recent
+phone photo by filename before assuming recent pictures are covered.
+
+[Google stopped automatically syncing Photos and Drive in July 2019](https://blog.google/products-and-platforms/products/photos/simplifying-google-photos-and-google-drive/).
+The Drive backup includes files under that older folder. To archive newer
+items held only in Google Photos, select Google Photos in
+[Google Takeout](https://takeout.google.com/) and follow the
+[tank ingest guidance](TANK.md#cloud-photos).
+
 ### OneDrive photos
 
 **A successful Files backup does not verify the [Photos gallery](https://onedrive.live.com/photos?photosData=%2Fphotos).**
@@ -172,6 +193,54 @@ If you can locate the photo in **Files**, check the account and review
 `/Personal Vault/**` skips everything in that folder. For photos still
 on the phone, check [OneDrive camera backup](https://support.microsoft.com/en-us/onedrive/automatically-save-photos-videos-with-onedrive)
 and whether the upload finished.
+
+#### Find recent photos in Saskia's OneDrive and check the NAS copy
+
+Run these read-only commands in the same terminal. Start at the drive
+root, then look inside Pictures. The last command searches the whole
+drive for files modified in the past 48 hours, including uploads outside
+Camera Roll.
+
+```sh
+rclone lsd microsoft-onedrive-saskia:
+rclone lsd microsoft-onedrive-saskia:Pictures
+rclone lsl microsoft-onedrive-saskia: --max-age 48h
+```
+
+`lsd` shows folders only. An empty listing can still mean there are
+hundreds of photos directly in that folder. Use `lsl` to see files,
+including those in subfolders. The date is the file's modification time.
+A newly uploaded older photo can fall outside the 48-hour window.
+
+Quote the whole path and leave the space in `Camera Roll` unescaped.
+Inside double quotes, `Camera\ Roll` passes a literal backslash.
+
+```sh
+camera="microsoft-onedrive-saskia:Pictures/Camera Roll"
+mirror="/Volumes/homes/saskia/backups/cloud/microsoft-onedrive-saskia/current"
+nas_camera="$mirror/Pictures/Camera Roll"
+
+rclone lsl "$camera"
+ls -l "$mirror/Pictures"
+ls -l "$nas_camera"
+```
+
+With the Mac's `homes` share mounted, compare recursive file counts and
+total bytes on both sides. Using `rclone size` for both avoids counting
+the `ls -l` header and directories as files.
+
+```sh
+rclone size "$camera"
+rclone size "$nas_camera"
+```
+
+After the backup finishes, check that each OneDrive file has a matching
+relative path and size on the NAS. Equal totals alone can hide missing
+files. This check ignores extra NAS files and does not compare contents.
+
+```sh
+rclone check "$camera" "$nas_camera" --one-way --size-only
+```
 
 ## Add a cloud backup to mynas
 

@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Check backup conditions once. Only --run can start a backup."""
+
+import argparse
+import fcntl
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True, timeout=20, env={**os.environ, "LC_ALL": "C"})
+
+
+# 1. Accept Ethernet or the exact Wi-Fi name on the default route.
+def linux_network(ssid):
+    route = output("ip", "-4", "route", "show", "default")
+    match = re.search(r"\bdev (\S+)", route)
+    if not match:
+        return False, "No default route"
+    device = match[1]
+    kind = output("nmcli", "-g", "GENERAL.TYPE", "device", "show", device).strip()
+    if kind != "wifi":
+        return kind == "ethernet", f"{device} ({kind})"
+
+    networks = output(
+        "nmcli",
+        "-t",
+        "-e",
+        "no",
+        "-f",
+        "IN-USE,SSID",
+        "device",
+        "wifi",
+        "list",
+        "ifname",
+        device,
+        "--rescan",
+        "no",
+    )
+    active = next((line[2:] for line in networks.splitlines() if line.startswith("*:")), "")
+    return active == ssid, f"{device} Wi-Fi {active or 'unknown'}"
+
+
+def mac_network(ssid):
+    route = output("/sbin/route", "-n", "get", "default")
+    ports = output("/usr/sbin/networksetup", "-listallhardwareports")
+    for kind, device in re.findall(r"Hardware Port: (.+)\nDevice: (\S+)", ports):
+        if not re.search(rf"interface: {re.escape(device)}$", route, re.M):
+            continue
+        if kind != "Wi-Fi":
+            return "Ethernet" in kind, f"{device} ({kind})"
+
+        summary = output("/usr/sbin/ipconfig", "getsummary", device)
+        match = re.search(r"^[ \t]*SSID : (.+)$", summary, re.M)
+        if not match or match[1] == "<redacted>":
+            return False, "macOS did not disclose the Wi-Fi name"
+        return match[1] == ssid, f"{device} Wi-Fi {match[1]}"
+    return False, "Unknown default interface"
+
+
+# 2. Hold the lock through completion, and check for a manual CLI backup.
+def backup_available(lock):
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    processes = output("ps", "-U", str(os.getuid()), "-o", "args=")
+    return not re.search(r"^(?:.*/)?mynas\s+.*\bbackup\b", processes, re.M)
+
+
+def report(ok, message):
+    print("[OK]" if ok else "[SKIP]", message, flush=True)
+
+
+# 3. Use mynas's active source list, excluding inactive and incomplete entries.
+def active_sources(binary):
+    lines = output(binary, "list").splitlines()
+    if not lines or lines[0] != "Backups":
+        raise ValueError("Unexpected output from mynas list")
+    for line in lines[1:]:
+        if line.startswith("warning "):
+            print(line, file=sys.stderr)
+            continue
+        if line.endswith(" (inactive)"):
+            continue
+        source = line.strip()
+        if not re.fullmatch(r"(device|cloud)/[^/]+", source):
+            raise ValueError(f"Unexpected source in mynas list: {line}")
+        yield source
+
+
+def due_sources(args, state):
+    due = []
+    for source in active_sources(args.mynas):
+        kind, name = source.split("/")
+        hours = args.device_hours if kind == "device" else args.cloud_hours
+        stamp = state / f"scheduled-success-{kind}-{name}"
+        # The previous scheduler recorded a single success for backup --all.
+        previous = stamp if stamp.exists() else state / "scheduled-success"
+        try:
+            remaining = previous.stat().st_mtime + hours * 3600 - time.time()
+        except FileNotFoundError:
+            remaining = 0
+
+        if remaining <= 0:
+            report(True, f"{source} due (interval {hours}h)")
+            due.append((source, stamp))
+        else:
+            report(False, f"{source} due in {math.ceil(remaining / 60)} min")
+    return due
+
+
+# 4. Check read access using the user's existing rclone credentials.
+def nas_readable(remote):
+    result = subprocess.run(
+        ["rclone", "lsd", remote, "--low-level-retries", "1", "--retries", "1"],
+        stdout=subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL,
+        timeout=30,
+    )
+    return result.returncode == 0
+
+
+def run_sources(args, due, lock=None):
+    status = 0
+    for source, stamp in due:
+        command = [args.mynas, "backup", "--source", source]
+        if args.dry_run:
+            result = subprocess.run([*command, "--dry-run"])
+        elif args.run:
+            result = subprocess.run(command, pass_fds=(lock.fileno(),))
+            if result.returncode == 0:
+                stamp.touch()
+        else:
+            print("Would run", *command)
+            continue
+        if result.returncode:
+            print(f"[FAIL] {source} exited with {result.returncode}", file=sys.stderr)
+            status = status or result.returncode
+    return status
+
+
+def check_once(args, state):
+    if args.dry_run:
+        print("[INFO] Offline preview of due sources. No network or lock checks.", flush=True)
+        return run_sources(args, due_sources(args, state))
+
+    if args.stationary:
+        allowed = True
+        print("[INFO] Stationary mode skips Wi-Fi and Ethernet checks", flush=True)
+    else:
+        network = mac_network if sys.platform == "darwin" else linux_network
+        try:
+            allowed, description = network(args.ssid)
+        except (OSError, subprocess.SubprocessError) as error:
+            if args.run:
+                raise
+            allowed, description = False, str(error)
+        report(allowed, description)
+        if not allowed and args.run:
+            return 0
+
+    state.mkdir(parents=True, exist_ok=True)
+    with (state / "schedule.lock").open("a") as lock:
+        available = backup_available(lock)
+        report(available, "No backup running" if available else "Backup already running")
+        due = due_sources(args, state)
+        if args.run and not (available and due):
+            report(False, "NAS probe skipped")
+            return 0
+
+        if not nas_readable(args.remote):
+            print(f"[FAIL] Cannot read {args.remote}", file=sys.stderr)
+            return 1
+        report(True, f"NAS read access to {args.remote}")
+        if not (allowed and available and due):
+            return 0
+
+        return run_sources(args, due, lock)
+
+
+def positive_hours(value):
+    hours = int(value)
+    if hours < 1:
+        raise argparse.ArgumentTypeError("expected a positive number of hours")
+    return hours
+
+
+SETTINGS = {"STATIONARY", "SSID", "REMOTE", "MYNAS", "DEVICE_HOURS", "CLOUD_HOURS"}
+
+
+def settings_files(script, config_home):
+    root = script.parent.parent
+    template = root / "config/dist.schedules.env"
+    local = root / ".schedule.env"
+    runtime = config_home / "mynas/schedules.env"
+    if script.parent.name == "bin" and template.is_file():
+        override = local if local.is_file() else runtime
+        return [template, override] if override.is_file() else [template]
+    return [runtime]
+
+
+def load_settings(paths):
+    settings = {}
+    for path in paths:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            key, _, value = line.partition("=")
+            key, value = key.strip(), value.strip()
+            if value.startswith(("'", '"')):
+                if len(value) < 2 or value[-1] != value[0]:
+                    raise ValueError(f"{path}:{number}: unmatched quote")
+                value = value[1:-1]
+            if key not in SETTINGS or not value:
+                raise ValueError(f"{path}:{number}: unknown or empty setting {key}")
+            if key == "MYNAS" and "/" in value:
+                value = str(path.parent / Path(value).expanduser())
+            settings[key] = value
+
+    missing = SETTINGS - settings.keys()
+    if missing:
+        raise ValueError(f"{paths[-1]}: missing {', '.join(sorted(missing))}")
+    if settings["STATIONARY"].lower() not in ("true", "false"):
+        raise ValueError("STATIONARY must be true or false")
+    return settings
+
+
+def find_binary(script):
+    installed = shutil.which("mynas")
+    if installed:
+        return installed
+    sibling = script.with_name("mynas")
+    if sibling.is_file():
+        return str(sibling)
+    return str(script.parent.parent / "dist/mynas")
+
+
+def parse_args(argv=None, paths=None):
+    script = Path(__file__).resolve()
+    if paths is None:
+        home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        paths = settings_files(script, home)
+    settings = load_settings(paths)
+    binary = settings["MYNAS"]
+    if binary == "auto":
+        binary = find_binary(script)
+    parser = argparse.ArgumentParser(
+        description=(
+            "By default, check once without starting a backup. "
+            "Diagnostics probe the NAS even if the network check fails. "
+            "Each source is due initially and after its interval since its last scheduled success."
+        ),
+        epilog="Settings loaded in order: " + ", ".join(map(str, paths)),
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument(
+        "--stationary",
+        action=argparse.BooleanOptionalAction,
+        default=settings["STATIONARY"].lower() == "true",
+        help="skip the Ethernet or Wi-Fi requirement but still require NAS access",
+    )
+    parser.add_argument("--ssid", default=settings["SSID"], help="allowed Wi-Fi name")
+    parser.add_argument(
+        "--remote",
+        default=settings["REMOTE"],
+        help="rclone path to check for read access (does not change backup destinations)",
+    )
+    parser.add_argument(
+        "--mynas",
+        default=binary,
+        help="path to the standalone mynas executable",
+    )
+    parser.add_argument(
+        "--device-hours",
+        type=positive_hours,
+        default=settings["DEVICE_HOURS"],
+        help="hours between device backups",
+    )
+    parser.add_argument(
+        "--cloud-hours",
+        type=positive_hours,
+        default=settings["CLOUD_HOURS"],
+        help="hours between cloud backups",
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="preview due sources offline without network or lock checks",
+    )
+    mode.add_argument("--run", action="store_true", help="back up due sources when all checks pass")
+    return parser.parse_args(argv)
+
+
+def main():
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    try:
+        return check_once(parse_args(), state / "mynas")
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

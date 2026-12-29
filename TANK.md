@@ -47,9 +47,23 @@ not person-keyed: the tank is shared workspace.
 
 ## Cloud photos
 
-Google Drive and OneDrive may already contain phone photos. If a phone also
-dumps into the tank, exclude those folders from the cloud source so MyNas does
-not store the same media again.
+When looking for recent originals, check OneDrive's `Pictures/Camera Roll`
+under `backups/cloud/microsoft-onedrive-clemens/current/` first. The Google
+Drive mirror also has `current/Google Photos/`, with years 2009–2019 at the
+last inspection. See [the mounted paths and coverage notes](RCLONE.md#find-recent-pictures-on-the-nas).
+
+For missing pictures, use the phone originals or a
+[Google Photos export](https://support.google.com/accounts/answer/3024190).
+Extract exports outside the mirrors. Keep the metadata files with the media.
+
+1. Compare the batch with existing tank originals to avoid duplicates.
+2. Use `rclone copy --immutable` into a fresh dated folder under
+   `/tank/<device_id>/`. Investigate conflicting files before continuing.
+   Never sync a cloud mirror into the tank. Deleting a cloud photo must
+   leave the tank original intact.
+3. Verify the tank copy and its offsite backup before excluding any cloud
+   folder. Only exclude a folder if all its originals are preserved and
+   future photos have a separate ingest path.
 
 Examples for cloud `excludes.txt`:
 
@@ -65,7 +79,7 @@ Pick the pattern that matches the actual remote. Check with
 ## Commands
 
 ```bash
-rclone copy /sdcard/DCIM nas:/tank/clemens-phone/$(date +%F) --progress
+rclone copy /sdcard/DCIM nas:/tank/clemens-phone/$(date +%F) --immutable --progress
 rclone check /sdcard/DCIM nas:/tank/clemens-phone/$(date +%F) --size-only
 ```
 

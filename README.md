@@ -204,6 +204,48 @@ in `SOURCES` order.
 If one fails, mynas continues and lists the failed sources at the end.
 Fix the reported problem and retry that source with `--source`.
 
+## Schedule device and cloud backups
+
+Run `./bin/mynas-schedule.py --help` to see effective defaults and settings
+files. The executable uses Python 3.9+ on Linux and macOS without Pixi.
+
+- **Checkout** — defaults come from [config/dist.schedules.env](config/dist.schedules.env).
+  Add overrides to `.schedule.env` at the project root for local tests.
+  Git ignores this file. When present it replaces the user settings layer.
+- **Standalone** — copy the executable and put a complete copy of
+  `config/dist.schedules.env` in `~/.config/mynas/schedules.env`.
+  If `XDG_CONFIG_HOME` is set, use its `mynas/` directory instead.
+  The checkout also reads this user file when no local override exists.
+
+Set `REMOTE` to your own rclone probe path and `SSID` to your Wi-Fi name.
+For a fixed machine, set `STATIONARY=true` to skip network identification.
+Use `MYNAS=auto` or specify the executable path relative to the settings file
+or as an absolute path. Command-line options take precedence.
+Only `--run` enables backups.
+
+Run `./bin/mynas-schedule.py --dry-run` for an offline
+preview of due sources. This prints the planned rclone commands without
+contacting the NAS or changing the schedule. Do not execute the printed commands.
+
+Device sources are due every **1 hour** and cloud sources every **24 hours**.
+Override either interval with `--device-hours` or `--cloud-hours`.
+Each source's interval starts when its scheduled backup succeeds.
+Failed sources stay due for the next check.
+
+For a fixed machine, check NAS access with `./bin/mynas-schedule.py --stationary`.
+Use `--remote` to override the read-only probe path.
+The backup destinations come from the source configs.
+
+To run due backups on that machine, use the following command.
+
+```sh
+./bin/mynas-schedule.py --stationary --run
+```
+
+The script exits after one pass. For automatic backups, have a user timer
+invoke it every five minutes with absolute paths and rclone on PATH.
+Use `--no-stationary` to require Ethernet or the configured Wi-Fi name. Linux uses `ip` and `nmcli` for that check.
+
 ## Backup summaries
 
 Each backup ends with a table showing each source's start, stop, duration
