@@ -31,6 +31,13 @@ Run `pixi run check-parity` to compare Python and Rust against the same
 temporary home directories. The tests compare exit codes and both output
 streams, normalize timestamps and verify that files stay unchanged.
 
+## Build the standalone CLI
+
+Run `pixi run build` on x86-64 Linux or Apple silicon macOS. Pixi runs
+`build-librclone` automatically, then builds the optimized executable at
+`target/release/mynas`. For the macOS archive and Finder preview app,
+use `pixi run package-macos`.
+
 ## Build librclone
 
 The full Rust CLI links rclone into the executable. Build the library

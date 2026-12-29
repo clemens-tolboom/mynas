@@ -11,6 +11,18 @@ You can check the folder names before setting up a backup.
 **Quick links** · [How files reach the NAS](RCLONE.md#what-happens-later-during-a-backup) · [Everyday commands](#everyday-commands)
 · [Watch a backup](#watch-a-backup) · [Recover a file](#recover-a-file)
 
+## Build the standalone executable
+
+On x86-64 Linux or Apple silicon macOS, [install the build tools](RUST.md#set-up-a-new-machine)
+and run this from the project root.
+
+```sh
+pixi run build
+```
+
+This builds or reuses librclone and produces `target/release/mynas`.
+Check it with `./target/release/mynas --version`.
+
 ## Try it without touching the NAS
 
 Install [Pixi](https://pixi.sh/latest/installation/). The project supports
