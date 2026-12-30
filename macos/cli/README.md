@@ -1,0 +1,43 @@
+# Standalone CLI for Apple silicon
+
+Open Terminal in the extracted folder. The executable includes librclone.
+You can check and preview an existing setup without a separate rclone install.
+
+```sh
+./mynas --help
+./mynas check
+./mynas backup --dry-run --all
+./mynas summary --list
+```
+
+The preview prints commands that would perform a real sync if you ran them.
+It does not check NAS access. Use `./mynas --config /path/to/mynas.conf check`
+to select a different configuration.
+
+## First setup
+
+The default configuration is `~/.config/mynas/mynas.conf` or
+`$XDG_CONFIG_HOME/mynas/mynas.conf`. The archive includes a settings
+template and exclusion rules. Supply your own source profiles and remotes.
+
+For a new setup, edit a copy of `config/dist.mynas.conf`.
+Set `NAS_HOME=home` when each SFTP login sees its own `home/` folder.
+Verify that each `NAS_REMOTE` logs in as the intended person.
+Under `SOURCES=`,
+indent one ID per line without commas. Use `#` to disable a line.
+Each ID needs a folder beside mynas.conf containing
+config.conf and excludes.txt. For example, for `SOURCES=device/mac`, create
+`device/mac/config.conf` with the following settings and an empty
+`device/mac/excludes.txt`. Copy the supplied templates folder next to mynas.conf.
+
+```ini
+OWNER=Example
+NAS_REMOTE=nas-example:
+SOURCE_PATH=~/Documents
+EXCLUDE_TEMPLATE=macos
+```
+
+Configure your own rclone remote before transferring data. Review retention
+settings first. A real sync can replace files and prune old versions.
+
+See `LICENSES/` for third-party notices.

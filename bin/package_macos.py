@@ -16,6 +16,7 @@ from build_librclone import ROOT, VERSION
 from notices import write_notices
 
 DIST = ROOT / "dist"
+APP = ROOT / "macos/app"
 TEMPLATES = [
     f"config/templates/{os_name}/excludes.txt" for os_name in ("macos", "linux", "windows")
 ]
@@ -47,9 +48,9 @@ def build(folder: Path) -> None:
     for item in [EXAMPLE, *TEMPLATES]:
         (folder / item).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / item, folder / item)
-    notes = (ROOT / "macos/README.md").read_text()
+    notes = (ROOT / "macos/cli/README.md").read_text()
     (folder / "README.md").write_text(
-        f"# mynas-cli {CLI} for Apple silicon\n\nmynas-core {CORE} · librclone {VERSION}\n\n{notes}"
+        f"{notes}\nmynas-cli {CLI} · mynas-core {CORE} · librclone {VERSION}\n"
     )
 
 
@@ -142,7 +143,7 @@ def app_bundle(folder: Path, app: Path) -> None:
     sample(resources / "Example")
     for item in ("LICENSES", "config"):
         shutil.copytree(folder / item, resources / item)
-    shutil.copyfile(folder / "README.md", resources / "README.md")
+    shutil.copyfile(APP / "README.md", resources / "README.md")
     shutil.copy(folder / "mynas", mac / "mynas")
     plist = {
         "CFBundleExecutable": "MynasPreview",
@@ -162,17 +163,17 @@ def app_bundle(folder: Path, app: Path) -> None:
         "-target",
         "arm64-apple-macosx13.0",
         "-parse-as-library",
-        "macos/ConfigPointer.swift",
+        APP / "ConfigPointer.swift",
     ]
     tests = app.parent / "ConfigPointerTests"
-    subprocess.run([*swift, "macos/ConfigPointerTests.swift", "-o", tests], check=True)
+    subprocess.run([*swift, APP / "ConfigPointerTests.swift", "-o", tests], check=True)
     subprocess.run([tests], check=True)
     icons = app.parent / "Mynas.iconset"
     icons.mkdir()
-    subprocess.run(["swift", *cache, "macos/Icon.swift", icons], check=True)
+    subprocess.run(["swift", *cache, APP / "Icon.swift", icons], check=True)
     subprocess.run(["iconutil", "-c", "icns", icons, "-o", resources / "Mynas.icns"], check=True)
     subprocess.run(
-        [*swift, "-O", "macos/Mynas.swift", "-o", mac / "MynasPreview"],
+        [*swift, "-O", APP / "Mynas.swift", "-o", mac / "MynasPreview"],
         check=True,
     )
     subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)

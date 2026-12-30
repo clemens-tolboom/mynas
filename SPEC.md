@@ -28,7 +28,7 @@ originals outside the mirror. See [TANK.md](TANK.md) for additive media storage.
 
 The CLI reads `~/.config/mynas/mynas.conf`. A nonempty `XDG_CONFIG_HOME`
 replaces `~/.config`. An explicit `--config FILE` before the command takes
-priority. The [Finder preview](macos/README.md#finder-preview) remembers
+priority. The [Finder preview](macos/app/README.md#saved-configuration) remembers
 its selection separately and passes it to the CLI with `--config`.
 
 | Setting | Meaning when configured | If omitted |
