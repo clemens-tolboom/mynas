@@ -5,7 +5,6 @@ pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
 
   doctor [--json]                    Inspect this installation offline
   schedule [--dry-run | --run]       Check once. Only --run starts due backups
-    [--config FILE]                Default: schedules.env beside mynas.conf
     [--stationary | --no-stationary] [--ssid NAME] [--nas-probe-path REMOTE:PATH]
     [--device-hours N] [--cloud-hours N]
   check                              Validate settings and excludes, and show inactive sources

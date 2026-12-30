@@ -20,7 +20,7 @@ APP = ROOT / "macos/app"
 TEMPLATES = [
     f"config/templates/{os_name}/excludes.txt" for os_name in ("macos", "linux", "windows")
 ]
-EXAMPLES = ["config/dist.mynas.conf", "config/dist.schedules.env"]
+EXAMPLE = "config/dist.mynas.conf"
 
 
 def version(crate: str) -> str:
@@ -45,7 +45,7 @@ def build(folder: Path) -> None:
     shutil.copyfile(target / "release/mynas", binary)
     binary.chmod(0o755)
     write_notices(binary, folder / "LICENSES")
-    for item in [*EXAMPLES, *TEMPLATES]:
+    for item in [EXAMPLE, *TEMPLATES]:
         (folder / item).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / item, folder / item)
     notes = (ROOT / "macos/cli/README.md").read_text()
@@ -85,7 +85,7 @@ def verify(path: Path) -> None:
         "LICENSES/Go.txt",
         "LICENSES/Rust.txt",
         "LICENSES/Rust-library.html",
-        *EXAMPLES,
+        EXAMPLE,
         *TEMPLATES,
     }
     with TemporaryDirectory() as tmp:

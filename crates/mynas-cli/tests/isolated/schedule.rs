@@ -17,7 +17,7 @@ pub(super) fn check(parent: &Fixture) -> Result<()> {
     fs::write(root.join("selected.conf"), aliases(root))?;
     fs::write(
         root.join("mynas.conf"),
-        "NAS_HOME=home\nSOURCES=device/test,cloud/second\nLOG_ENABLED=true\n",
+        include_str!("../../../../fixtures/scheduled.mynas.conf"),
     )?;
     fs::write(
         root.join("device/test/config.conf"),
@@ -31,10 +31,6 @@ pub(super) fn check(parent: &Fixture) -> Result<()> {
     fs::write(root.join("cloud/second/excludes.txt"), "")?;
     fs::write(root.join("family/data"), "cloud")?;
     fs::write(root.join("files/data"), "device")?;
-    fs::write(
-        root.join("schedules.env"),
-        include_str!("../../../../test.schedules.env").replace("mynas-test-unused:", "nas:"),
-    )?;
     let report = fixture.command(&["doctor", "--json"], 0)?;
     let _: serde_json::Value = serde_json::from_str(&report)?;
     let state = root.join("state/mynas");

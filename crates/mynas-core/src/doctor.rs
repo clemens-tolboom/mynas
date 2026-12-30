@@ -1,5 +1,5 @@
 //! Offline diagnostics for every front end. Never open a remote or run another executable.
-use crate::config::{Config, ConfigError, Settings};
+use crate::config::{ConfigError, Settings};
 use crate::plan::{log_path, state_dir};
 use crate::sources::Origin;
 use serde_json::{Value, json};
@@ -117,6 +117,10 @@ fn inspect(path: &Path, full: bool) -> Report {
     let cfg = match config {
         Ok(cfg) => cfg,
         Err(e) => {
+            if let ConfigError::Schedule(detail) = &e {
+                report.add(Error, "schedule", path.display(), detail);
+                return report;
+            }
             let missing =
                 matches!(&e,ConfigError::Io(_,cause) if cause.kind()==io::ErrorKind::NotFound);
             report.add(
@@ -209,7 +213,12 @@ fn inspect(path: &Path, full: bool) -> Report {
         Err(e) => report.add(Error, "discovery", "cannot list sources", e),
     }
     if full {
-        report.schedule(&cfg, &mut remotes);
+        if let Some(schedule) = cfg.schedule() {
+            remotes.insert(schedule.probe_remote().into());
+            report.add(Pass, "schedule", path.display(), "valid");
+        } else {
+            report.add(Pass, "schedule", path.display(), "not configured");
+        }
         report.remotes(remotes);
     }
     report
@@ -298,26 +307,6 @@ impl Report {
                 );
             }
             Err(e) => self.add(Error, "state", "state directory", e),
-        }
-    }
-
-    fn schedule(&mut self, cfg: &Config, remotes: &mut BTreeSet<String>) {
-        let path = cfg.directory.join("schedules.env");
-        if !path.exists() {
-            self.add(
-                Warning,
-                "schedule",
-                path.display(),
-                "optional schedule missing",
-            );
-            return;
-        }
-        match crate::schedule::Schedule::read(&path) {
-            Ok(settings) => {
-                remotes.insert(settings.probe_remote().into());
-                self.add(Pass, "schedule", path.display(), "valid");
-            }
-            Err(e) => self.add(Error, "schedule", path.display(), e),
         }
     }
 

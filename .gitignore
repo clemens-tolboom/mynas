@@ -10,6 +10,7 @@ dist/
 /scratch
 /target/
 
-# Local scheduler settings
+# Local development settings
+/dev.mynas.conf
 /.schedule.env
 /dev.schedules.env

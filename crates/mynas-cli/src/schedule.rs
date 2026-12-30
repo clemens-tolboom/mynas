@@ -1,8 +1,10 @@
 //! Single invocation. Platform observations in, printable results and alerts out.
 use crate::args::Command;
 use mynas_core::config::Config;
-use mynas_core::schedule::{Overrides, Schedule};
-use std::path::{Path, PathBuf};
+use mynas_core::schedule::Overrides;
+#[cfg(feature = "librclone")]
+use mynas_core::schedule::Schedule;
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::SystemTime;
 
@@ -17,7 +19,6 @@ enum Mode {
 #[derive(Debug, Default)]
 pub struct Options {
     mode: Mode,
-    settings: Option<PathBuf>,
     overrides: Overrides,
 }
 
@@ -39,7 +40,6 @@ pub fn parse(args: &mut impl Iterator<Item = String>) -> Result<Command, String>
                     Mode::Preview
                 }
             }
-            "--config" if opts.settings.is_none() => opts.settings = Some(value()?.into()),
             "--stationary" | "--no-stationary" if overrides.stationary.is_none() => {
                 overrides.stationary = Some(arg == "--stationary")
             }
@@ -97,13 +97,13 @@ pub fn run(cfg: &Config, config: &Path, opts: Options) -> ExitCode {
 type ResultCode = Result<ExitCode, Box<dyn std::error::Error>>;
 
 fn once(cfg: &Config, config: &Path, opts: Options) -> ResultCode {
-    let path = opts
-        .settings
-        .unwrap_or_else(|| config.with_file_name("schedules.env"));
     println!("[INFO] Mode: {:?}", opts.mode);
-    println!("[INFO] Backup config: {}", config.display());
-    println!("[INFO] Schedule config: {}", path.display());
-    let schedule = Schedule::read(&path)?.with_overrides(opts.overrides)?;
+    println!("[INFO] Config: {}", config.display());
+    let schedule = cfg
+        .schedule()
+        .ok_or("no SCHEDULE_* settings in the selected configuration")?
+        .clone()
+        .with_overrides(opts.overrides)?;
     println!("[INFO] State: {}", mynas_core::plan::state_dir()?.display());
     let plan = schedule.plan(cfg, SystemTime::now())?;
     for d in &plan {

@@ -191,8 +191,9 @@ uses embedded librclone and runs once. Platform timers remain external.
 
 Remaining work
 
-- Align both installed CLIs with the release, remove `MYNAS` from each
-  schedule file and verify PATH and offline previews on both devices.
+- Align both installed CLIs with the release, move the five schedule
+  values into each device’s `mynas.conf` with the `SCHEDULE_` prefix
+  and verify PATH and offline previews on both devices.
   Check for callers of `mynas-rs` before retiring it.
 - Add a release manifest to distinguish missing, outdated, incompatible
   and optional components.

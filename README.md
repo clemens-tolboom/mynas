@@ -210,10 +210,10 @@ Run `mynas doctor` for an offline check of the installation, configuration,
 remote definitions and SSH file references. Use `mynas doctor --json` for
 a structured report. A successful check doesn't prove the NAS accepts the key.
 
-The standalone CLI includes the scheduler and librclone. On each Mac,
-remove the `MYNAS=` line from `~/.config/mynas/schedules.env`.
-For a new device, copy [dist.schedules.env](config/dist.schedules.env)
-beside `mynas.conf` and edit the five settings.
+Scheduling uses the same `mynas.conf` as manual backups. Copy the five
+`SCHEDULE_*` settings from [the template](config/dist.mynas.conf) into
+your device's configuration and adjust them. Omit the entire group for
+manual backups only. The standalone CLI includes librclone.
 
 | Command | What happens |
 | --- | --- |
@@ -221,11 +221,11 @@ beside `mynas.conf` and edit the five settings.
 | `mynas schedule` | Check the network, transfer lock and NAS read access. |
 | `mynas schedule --run` | Back up all eligible sources once and exit. |
 
-Only **`--run`** starts backups. On a laptop, leave `STATIONARY=false`.
+Only **`--run`** starts backups. On a laptop, leave `SCHEDULE_STATIONARY=false`.
 The default route must use Ethernet or the exact configured Wi-Fi name.
 If macOS hides the name, a live run skips Wi-Fi. On a fixed machine,
-`STATIONARY=true` permits any network. Both modes require read access to
-`NAS_PROBE_PATH`. Each source sets its own backup destination.
+`SCHEDULE_STATIONARY=true` permits any network. Both modes require read access to
+`SCHEDULE_NAS_PROBE_PATH`. Each source sets its own backup destination.
 Linux uses `ip` and `nmcli` to identify the network.
 
 Each successful scheduled backup starts its own interval, normally one
@@ -233,9 +233,9 @@ hour for devices and 24 hours for cloud accounts. Failed sources stay due.
 Manual backups share the transfer lock and leave schedule timers alone.
 Lock files remain on disk. The OS releases the locks when the holder exits.
 
-For development, `mynas schedule --config ./dev.schedules.env --dry-run`
-selects a complete schedule file. Options override that file. To select a
-different backup configuration, put `--config FILE` before `schedule`.
+For development, `mynas --config ./dev.mynas.conf schedule --dry-run`
+selects one complete configuration. Source folders sit beside that file.
+Command-line options override its settings for one invocation.
 Use a separate `XDG_STATE_HOME` to isolate timers and locks. Run
 `pixi run check-isolated` to test with temporary local destinations.
 

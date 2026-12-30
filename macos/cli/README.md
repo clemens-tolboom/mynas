@@ -43,9 +43,10 @@ settings first. A real sync can replace files and prune old versions.
 
 ## Optional scheduling
 
-Copy `config/dist.schedules.env` beside `mynas.conf` as `schedules.env`.
-Set the Wi-Fi name and NAS probe path. Leave `STATIONARY=false` on laptops.
-If you have a schedule file already, remove its `MYNAS=` line.
+Edit the five `SCHEDULE_*` settings in `mynas.conf` using
+`config/dist.mynas.conf` as a guide. Set the Wi-Fi name and NAS probe path.
+Leave `SCHEDULE_STATIONARY=false` on laptops. For manual backups only,
+omit all five settings.
 
 Use `./mynas schedule --dry-run` for an offline preview and
 `./mynas schedule` to check NAS access. Only `./mynas schedule --run`

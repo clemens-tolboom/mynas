@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use std::{fs, io};
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Schedule {
     stationary: bool,
     ssid: String,
@@ -48,35 +48,20 @@ impl Due {
     }
 }
 
-impl Schedule {
-    pub fn read(path: &Path) -> Result<Self, ConfigError> {
-        let text = fs::read_to_string(path).map_err(|e| ConfigError::Io(path.into(), e))?;
-        Self::parse(path, &text)
-    }
+pub(crate) const KEYS: [&str; 5] = [
+    "SCHEDULE_STATIONARY",
+    "SCHEDULE_SSID",
+    "SCHEDULE_NAS_PROBE_PATH",
+    "SCHEDULE_DEVICE_HOURS",
+    "SCHEDULE_CLOUD_HOURS",
+];
 
-    fn parse(path: &Path, text: &str) -> Result<Self, ConfigError> {
-        const KEYS: [&str; 5] = [
-            "STATIONARY",
-            "SSID",
-            "NAS_PROBE_PATH",
-            "DEVICE_HOURS",
-            "CLOUD_HOURS",
-        ];
-        let settings = Settings::parse(path, text)
-            .map_err(|_| Invalid("invalid or duplicate schedule setting".into()))?;
+impl Schedule {
+    pub(crate) fn from_settings(settings: &Settings) -> Result<Option<Self>, ConfigError> {
+        if !KEYS.iter().any(|key| settings.values.contains_key(*key)) {
+            return Ok(None);
+        }
         settings.require(&KEYS)?;
-        if settings.values.contains_key("MYNAS") {
-            return Err(Invalid(
-                "remove MYNAS from schedules.env. Scheduling runs inside mynas".into(),
-            ));
-        }
-        if settings
-            .values
-            .keys()
-            .any(|key| !KEYS.contains(&key.as_str()))
-        {
-            return Err(Invalid("unknown schedule setting".into()));
-        }
         let value = |key: &str| -> Result<String, ConfigError> {
             let v = &settings.values[key];
             let v = if v.starts_with(['"', '\'']) {
@@ -95,17 +80,17 @@ impl Schedule {
                 .map_err(|_| Invalid(format!("invalid {key}")))
         };
         let result = Self {
-            stationary: value("STATIONARY")?
+            stationary: value("SCHEDULE_STATIONARY")?
                 .to_ascii_lowercase()
                 .parse()
-                .map_err(|_| Invalid("STATIONARY must be true or false".into()))?,
-            ssid: value("SSID")?,
-            probe: value("NAS_PROBE_PATH")?,
-            device_hours: hours("DEVICE_HOURS")?,
-            cloud_hours: hours("CLOUD_HOURS")?,
+                .map_err(|_| Invalid("SCHEDULE_STATIONARY must be true or false".into()))?,
+            ssid: value("SCHEDULE_SSID")?,
+            probe: value("SCHEDULE_NAS_PROBE_PATH")?,
+            device_hours: hours("SCHEDULE_DEVICE_HOURS")?,
+            cloud_hours: hours("SCHEDULE_CLOUD_HOURS")?,
         };
         result.validate()?;
-        Ok(result)
+        Ok(Some(result))
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
@@ -113,7 +98,7 @@ impl Schedule {
             return Err(Invalid("intervals must be positive hours".into()));
         }
         if self.ssid.trim().is_empty() || self.ssid == "<redacted>" {
-            return Err(Invalid("invalid SSID".into()));
+            return Err(Invalid("invalid SCHEDULE_SSID".into()));
         }
         if !self.probe.split_once(':').is_some_and(|(remote, path)| {
             valid_remote_name(remote)
@@ -121,7 +106,7 @@ impl Schedule {
                 && !path.split('/').any(|p| p == "..")
         }) {
             return Err(Invalid(
-                "NAS_PROBE_PATH must be a named remote and path".into(),
+                "SCHEDULE_NAS_PROBE_PATH must be a named remote and path".into(),
             ));
         }
         Ok(())
@@ -330,10 +315,29 @@ pub use execution::{Outcome, ProbeError};
 #[cfg(test)]
 mod tests {
     use super::*;
-    const BASE: &str = "STATIONARY=false\nSSID='Home WiFi'\nNAS_PROBE_PATH=nas:home\nDEVICE_HOURS=1\nCLOUD_HOURS=24";
+    fn parse(text: &str) -> Result<Config, ConfigError> {
+        let text = format!("NAS_HOME=home\nSOURCES=device/test\n{text}");
+        Settings::parse(Path::new("mynas.conf"), &text)?.validate()
+    }
+
+    const BASE: &str = "SCHEDULE_STATIONARY=false\nSCHEDULE_SSID='Home WiFi'\nSCHEDULE_NAS_PROBE_PATH=nas:home\nSCHEDULE_DEVICE_HOURS=1\nSCHEDULE_CLOUD_HOURS=24";
+    #[test]
+    fn distributed_config_has_a_complete_schedule() {
+        let cfg = Settings::parse(
+            Path::new("mynas.conf"),
+            include_str!("../../../config/dist.mynas.conf"),
+        )
+        .unwrap()
+        .validate()
+        .unwrap();
+        let schedule = cfg.schedule().unwrap();
+        assert!(!schedule.stationary());
+        assert_eq!((schedule.device_hours, schedule.cloud_hours), (1, 24));
+    }
+
     #[test]
     fn exact_wifi_or_ethernet() {
-        let s = Schedule::parse(Path::new("schedule"), BASE).unwrap();
+        let s = parse(BASE).unwrap().schedule().unwrap().clone();
         assert!(s.allows(&Network::Ethernet));
         assert!(s.allows(&Network::Wifi("Home WiFi".into())));
         assert!(!s.allows(&Network::Wifi("Home WiFi guest".into())));
@@ -349,15 +353,20 @@ mod tests {
     }
     #[test]
     fn reject_invalid_settings() {
-        for value in ["RUN=true", "DEVICE_HOURS=2", "SSID=unknown", "MYNAS=foo"] {
-            assert!(Schedule::parse(Path::new("schedule"), &format!("{BASE}\n{value}")).is_err());
+        for value in [
+            "RUN=true",
+            "SCHEDULE_DEVICE_HOURS=2",
+            "SCHEDULE_SSID=unknown",
+            "MYNAS=foo",
+        ] {
+            assert!(parse(&format!("{BASE}\n{value}")).is_err());
         }
         for text in [
             BASE.replace("=1", "=0"),
             BASE.replace("nas:home", "/tmp"),
             BASE.replace("false", "yes"),
         ] {
-            assert!(Schedule::parse(Path::new("schedule"), &text).is_err());
+            assert!(parse(&text).is_err());
         }
     }
 }

@@ -1,4 +1,5 @@
 //! Parse the main file and the per-source settings without contacting rclone.
+use crate::schedule::{KEYS as SCHEDULE_KEYS, Schedule};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::{env, fmt, fs, io};
@@ -9,6 +10,7 @@ const TEMPLATE: &str = include_str!("../../../config/dist.mynas.conf");
 #[derive(Debug)]
 pub enum ConfigError {
     Invalid(String),
+    Schedule(String),
     Io(PathBuf, io::Error),
     LocalTimeZone(jiff::Error),
 }
@@ -16,7 +18,7 @@ pub enum ConfigError {
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid(message) => f.write_str(message),
+            Self::Invalid(message) | Self::Schedule(message) => f.write_str(message),
             Self::LocalTimeZone(cause) => write!(f, "cannot determine local time zone: {cause}"),
             Self::Io(path, cause) => {
                 if let Some(errno) = cause.raw_os_error() {
@@ -42,7 +44,7 @@ impl std::error::Error for ConfigError {
         match self {
             Self::Io(_, error) => Some(error),
             Self::LocalTimeZone(error) => Some(error),
-            Self::Invalid(_) => None,
+            Self::Invalid(_) | Self::Schedule(_) => None,
         }
     }
 }
@@ -61,6 +63,7 @@ pub fn default_path() -> Result<PathBuf> {
 
 #[derive(Debug, Clone)]
 pub struct Config {
+    schedule: Option<Schedule>,
     pub(crate) directory: PathBuf,
     pub(crate) sources: Vec<String>,
     pub(crate) nas_home: String,
@@ -73,6 +76,10 @@ pub struct Config {
 impl Config {
     pub fn read(path: &Path) -> Result<Self> {
         Settings::read(path)?.validate()
+    }
+
+    pub fn schedule(&self) -> Option<&Schedule> {
+        self.schedule.as_ref()
     }
 
     pub fn source_ids(&self) -> &[String] {
@@ -198,7 +205,9 @@ impl Settings {
             .map(str::trim)
             .filter(|s| !s.starts_with('#'))
             .filter_map(|s| s.split_once('=').map(|(key, _)| key.trim()))
-            .filter(|key| !REQUIRED.contains(key) && self.get(key).is_none())
+            .filter(|key| {
+                !REQUIRED.contains(key) && !SCHEDULE_KEYS.contains(key) && self.get(key).is_none()
+            })
             .collect()
     }
 
@@ -213,7 +222,8 @@ impl Settings {
                     | "NAS_PRUNE_AGE"
                     | "LOG_ENABLED"
                     | "LOG_VERBOSITY"
-            ) {
+            ) && !SCHEDULE_KEYS.contains(&key.as_str())
+            {
                 return Err(Invalid(format!("unknown setting: {key}")));
             }
         }
@@ -252,6 +262,8 @@ impl Settings {
             return Err(Invalid("duplicate entry in SOURCES".into()));
         }
         Ok(Config {
+            schedule: Schedule::from_settings(self)
+                .map_err(|e| ConfigError::Schedule(e.to_string()))?,
             directory: self.path.parent().unwrap_or(Path::new("")).into(),
             sources: sources.into_iter().map(str::to_owned).collect(),
             nas_home: home.clone(),

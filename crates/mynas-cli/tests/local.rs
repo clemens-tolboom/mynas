@@ -394,18 +394,29 @@ fn session_history_without_config() {
 #[test]
 fn offline_schedule_and_doctor() {
     let h = Home::new("schedule");
-    h.write("schedules.env", "MYNAS=secret-value\n");
+    let base = fs::read_to_string(h.path("mynas.conf")).unwrap();
+    let (_, error) = h.run("schedule --dry-run", 2);
+    assert!(error.contains("no SCHEDULE_"));
+    h.run("backup --all --dry-run", 0);
+    h.write("mynas.conf", &format!("{base}SCHEDULE_SSID=secret-value\n"));
     let (report, _) = h.run("doctor --json", 1);
     let parsed: serde_json::Value = serde_json::from_str(&report).unwrap();
     assert_eq!(parsed["healthy"], false);
     assert!(!report.contains("secret-value"));
-    assert!(report.contains("missing remote or type"));
-    let file = include_str!("../../../test.schedules.env");
-    h.write("dev.schedules.env", file);
+    assert!(report.contains("SCHEDULE_DEVICE_HOURS"));
     h.run("schedule --dry-run", 2);
+    let file = include_str!("../../../fixtures/scheduled.mynas.conf")
+        .replace("device/test,cloud/second", "cloud/alice,device/mac");
+    h.write("dev.mynas.conf", &file);
     let (output, _) = h.run(
-        "schedule --config settings/mynas/dev.schedules.env --dry-run --device-hours 5",
+        "--config settings/mynas/dev.mynas.conf schedule --dry-run --device-hours 5",
         0,
+    );
+    assert!(!output.contains("cloud/bob"));
+    assert!(output.contains("settings/mynas/dev.mynas.conf"));
+    h.run(
+        "schedule --config settings/mynas/dev.mynas.conf --dry-run",
+        2,
     );
     assert!(output.contains("device/mac due (interval 5h)"));
     assert!(output.contains("cloud/alice due (interval 24h)"));

@@ -39,6 +39,7 @@ its selection separately and passes it to the CLI with `--config`.
 | `NAS_PRUNE_AGE` | Maximum age, such as `10d`, `4w`, `6mo` or `3yr` | No age limit |
 | `LOG_ENABLED` | Append results and diagnostics to the user log | `false` |
 | `LOG_VERBOSITY` | `0` NOTICE, `1` INFO or `2` DEBUG | `0` |
+| [`SCHEDULE_*`](#scheduler) | Five settings for scheduled backups | Manual backups only |
 
 Use uppercase keys. Only `SOURCES` accepts multiple lines. Either separate
 IDs with commas on one line or put one indented ID per line after an empty
@@ -48,7 +49,7 @@ The next setting ends the list. At least one ID is required.
 IDs start with `device/` or `cloud/`. The name may contain lowercase ASCII
 letters, digits and hyphens. It cannot start with a hyphen. IDs must be unique.
 
-`mynas check` warns about missing or empty optional settings. It does not
+`mynas check` warns about missing or empty logging and retention settings. It does not
 apply values from the [example configuration](config/dist.mynas.conf).
 
 ## Source configuration
@@ -123,18 +124,19 @@ transfer so it cannot overlap a backup or another Tank copy.
 ## Scheduler
 
 `mynas schedule` runs once. See the [usage guide](README.md#schedule-device-and-cloud-backups).
-Core reads all five settings from `schedules.env` beside the selected
-`mynas.conf`. The default directory is `$XDG_CONFIG_HOME/mynas` or
-`~/.config/mynas`. A `--config FILE` after `schedule` replaces the schedule
-file. Flags override individual settings. No project file loads implicitly.
+Core reads the five settings below from the selected `mynas.conf`.
+Omit the whole group for manual use. If any setting is present, all five
+must be valid. `mynas doctor` also checks the probe remote definition.
+`mynas schedule` requires the group, even for previews. Command-line
+options override individual values for one invocation.
 
 | Setting | Distributed example | Purpose |
 | --- | --- | --- |
-| `STATIONARY` | `false` | With `false`, require Ethernet or matching Wi-Fi on the default route. With `true`, allow any network and still check NAS access. |
-| `SSID` | `Home` | Exact Wi-Fi name. If the OS hides it, the Wi-Fi check fails. |
-| `NAS_PROBE_PATH` | `nas-carol:home` | Folder embedded librclone must be able to list. This checks read access only. Each source selects its own destination. |
-| `DEVICE_HOURS` | `1` | Minimum whole hours between successful completion and the next device backup. |
-| `CLOUD_HOURS` | `24` | Same interval for each cloud source. Both intervals must be positive. |
+| `SCHEDULE_STATIONARY` | `false` | With `false`, require Ethernet or matching Wi-Fi on the default route. With `true`, allow any network and still check NAS access. |
+| `SCHEDULE_SSID` | `Home` | Exact Wi-Fi name. If the OS hides it, the Wi-Fi check fails. |
+| `SCHEDULE_NAS_PROBE_PATH` | `nas-carol:home` | Folder embedded librclone must be able to list. This checks read access only. Each source selects its own destination. |
+| `SCHEDULE_DEVICE_HOURS` | `1` | Minimum whole hours between successful completion and the next device backup. |
+| `SCHEDULE_CLOUD_HOURS` | `24` | Same interval for each cloud source. Both intervals must be positive. |
 
 | Mode | What happens |
 | --- | --- |
