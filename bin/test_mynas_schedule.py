@@ -10,7 +10,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime
 from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 SCRIPT = Path(__file__).with_name("mynas-schedule.py")
 TEMPLATE = SCRIPT.parent.parent / "config/dist.schedules.env"
@@ -78,7 +78,12 @@ class SettingsTests(unittest.TestCase):
             result = subprocess.run(
                 [str(SCRIPT.resolve()), "--config", str(TEST_CONFIG.resolve()), "--dry-run"],
                 cwd=folder,
-                env={**os.environ, "XDG_STATE_HOME": folder, "XDG_CONFIG_HOME": folder},
+                env={
+                    **os.environ,
+                    "HOME": folder,
+                    "XDG_STATE_HOME": folder,
+                    "XDG_CONFIG_HOME": folder,
+                },
                 capture_output=True,
                 text=True,
                 check=True,
@@ -96,7 +101,41 @@ class SettingsTests(unittest.TestCase):
                     schedule.parse_args(["--config", str(local)])
 
 
+class NotificationTests(unittest.TestCase):
+    @patch("sys.platform", "darwin")
+    @patch.object(Path, "is_file", return_value=True)
+    @patch("subprocess.run")
+    def test_url_and_unavailable_handler(self, run, installed):
+        schedule.notify("done", count=2, ok=2, seconds=17)
+        self.assertEqual(
+            run.call_args.args[0],
+            [
+                "/usr/bin/open",
+                "-g",
+                "-b",
+                "org.hammerspoon.Hammerspoon",
+                "hammerspoon://mynas?event=done&count=2&ok=2&seconds=17",
+            ],
+        )
+        run.side_effect = subprocess.TimeoutExpired("open", 3)
+        with redirect_stderr(StringIO()) as log:
+            schedule.notify("idle")
+        self.assertIn("[WARN]", log.getvalue())
+        run.reset_mock()
+        installed.return_value = False
+        schedule.notify("idle")
+        installed.return_value = True
+        with patch("sys.platform", "linux"):
+            schedule.notify("idle")
+        run.assert_not_called()
+
+
 class ScheduleTests(unittest.TestCase):
+    def setUp(self):
+        notifier = patch.object(schedule, "notify")
+        self.notify = notifier.start()
+        self.addCleanup(notifier.stop)
+
     @patch("sys.platform", "darwin")
     @patch.object(schedule, "mac_network", return_value=(False, "macOS hid the Wi-Fi name"))
     @patch("subprocess.run")
@@ -112,6 +151,7 @@ class ScheduleTests(unittest.TestCase):
             self.assertIn("device 1h, cloud 8h", lines)
             self.assertIn("STATIONARY=false allows Ethernet or Wi-Fi 'Test Wi-Fi'", lines)
             self.assertIn("No NAS probe or backups started", lines)
+            self.notify.assert_called_once_with("network")
             network.assert_called_once_with("Test Wi-Fi")
             run.assert_not_called()
 
@@ -165,6 +205,7 @@ class ScheduleTests(unittest.TestCase):
             args = parse_defaults(["--run"])
             with redirect_stdout(StringIO()) as log:
                 self.assertEqual(schedule.run_sources(args, [("device/test", stamp)], lock), 0)
+            self.notify.assert_called_with("busy")
             self.assertIn("[SKIP]", log.getvalue())
             self.assertFalse(stamp.exists())
 
@@ -181,6 +222,7 @@ class ScheduleTests(unittest.TestCase):
             available.return_value = True
             probe.return_value = True
             schedule.check_once(args, state)
+            self.notify.assert_called_once_with("check", count=1)
             probe.assert_called_once_with("test:home")
             run.assert_not_called()
 
@@ -200,6 +242,8 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(
                 run.call_args.args[0], ["mynas", "backup", "--source", "device/test", "--json"]
             )
+            self.notify.assert_called_with("idle")
+            self.assertIn(call("done", count=1, ok=1, seconds=0), self.notify.call_args_list)
             network.assert_not_called()
 
     @patch.object(schedule, "active_sources", return_value=["device/test"])
@@ -265,6 +309,7 @@ class ScheduleTests(unittest.TestCase):
             state = Path(folder) / "absent"
             self.assertEqual(schedule.check_once(args, state), 0)
             self.assertFalse(state.exists())
+            self.notify.assert_called_once_with("preview", count=2)
             output.assert_called_once_with("mynas", "list")
             run.assert_called_once_with(
                 ["mynas", "backup", "--source", "device/mac", "--source", "cloud/docs", "--dry-run"]
@@ -303,7 +348,12 @@ class ScheduleTests(unittest.TestCase):
                 ("cloud/mail", "OK", now),
                 code=7,
             )
-            self.assertEqual(schedule.check_once(args, state), 7)
+            with patch.object(schedule.time, "monotonic", side_effect=[100, 172]):
+                self.assertEqual(schedule.check_once(args, state), 7)
+            self.assertEqual(
+                self.notify.call_args_list,
+                [call("running", count=3), call("failed", count=3, ok=2, seconds=72)],
+            )
             run.assert_called_once()
             self.assertEqual(
                 run.call_args.args[0],

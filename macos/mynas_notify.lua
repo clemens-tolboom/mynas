@@ -1,0 +1,46 @@
+-- Display only. URL parameters cannot start a backup or run a command.
+local messages = {
+    test = "Notifications are working",
+    network = "Skipped • Network requirement not met",
+    busy = "Skipped • Another transfer is running",
+    locked = "Skipped • Another scheduler is running",
+    idle = "No backups due",
+    nas = "Check failed • Cannot read the NAS",
+    error = "Scheduler failed • Check Terminal",
+    interrupted = "Scheduler interrupted",
+    invalid = "Backup result unavailable • Check Terminal",
+    preview_failed = "Preview failed • Check Terminal",
+}
+
+local function number(value)
+    if type(value) == "string" and value:match("^%d+$") and #value <= 9 then
+        return tonumber(value)
+    end
+end
+
+local function message(params)
+    local event = params.event or "test"
+    if messages[event] then return messages[event] end
+    local count = number(params.count)
+    if not count then return end
+    local sources = count .. (count == 1 and " source" or " sources")
+    if event == "preview" then return "Preview only • " .. sources .. " due" end
+    if event == "check" then return "Checks passed • " .. sources .. " due" end
+    if event == "running" then return "Backup in progress • " .. sources end
+    if event ~= "done" and event ~= "failed" then return end
+    local ok, seconds = number(params.ok), number(params.seconds)
+    if not ok or ok > count or not seconds then return end
+    local title = event == "done" and "Backup completed" or "Backup failed"
+    local duration = string.format("%d:%02d", seconds // 60, seconds % 60)
+    return string.format("%s\n%d of %d succeeded • %s min:sec", title, ok, count, duration)
+end
+
+local alert
+hs.urlevent.bind("mynas", function(_, params)
+    local text = message(params or {})
+    if not text then return end
+    if alert then hs.alert.closeSpecific(alert) end
+    alert = hs.alert.show("mynas • " .. text, 6)
+end)
+
+return message

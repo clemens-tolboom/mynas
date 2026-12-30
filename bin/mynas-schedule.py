@@ -13,6 +13,23 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlencode
+
+
+def notify(event, **counts):
+    """Optional macOS display only. Never send paths, credentials or command output."""
+    if sys.platform != "darwin" or not (Path.home() / ".hammerspoon/mynas_notify.lua").is_file():
+        return
+    url = "hammerspoon://mynas?" + urlencode({"event": event, **counts})
+    try:
+        subprocess.run(
+            ["/usr/bin/open", "-g", "-b", "org.hammerspoon.Hammerspoon", url],
+            check=True,
+            timeout=3,
+            stdin=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"[WARN] Hammerspoon notification failed: {error}", file=sys.stderr)
 
 
 def output(*args):
@@ -165,26 +182,34 @@ def session_results(stdout, due):
 
 def run_sources(args, due, lock=None):
     if not due:
+        if args.dry_run:
+            notify("preview", count=0)
         return 0
     command = [args.mynas, "backup"]
     for source, _ in due:
         command.extend(["--source", source])
     if args.dry_run:
-        return subprocess.run([*command, "--dry-run"]).returncode
+        code = subprocess.run([*command, "--dry-run"]).returncode
+        notify("preview_failed" if code else "preview", count=len(due))
+        return code
     if not args.run:
         print("Would run", *command, "--json")
         return 0
 
+    notify("running", count=len(due))
+    started = time.monotonic()
     result = subprocess.run(
         [*command, "--json"], pass_fds=(lock.fileno(),), stdout=subprocess.PIPE, text=True
     )
     if result.returncode == 75:
+        notify("busy")
         report(False, "Another transfer started. Timers unchanged.")
         return 0
     try:
         session_id, results = session_results(result.stdout, due)
     except (ValueError, KeyError, TypeError, OverflowError) as error:
         print(f"[FAIL] Invalid backup JSON: {error}. Timers unchanged.", file=sys.stderr)
+        notify("invalid")
         return result.returncode or 1
 
     print(f"[INFO] Backup session: {session_id}")
@@ -197,6 +222,12 @@ def run_sources(args, due, lock=None):
         else:
             stamp.touch()
             os.utime(stamp, (finished, finished))
+    notify(
+        "failed" if code else "done",
+        count=len(due),
+        ok=sum(status == "OK" for status, _ in results.values()),
+        seconds=int(time.monotonic() - started),
+    )
     return code
 
 
@@ -233,6 +264,7 @@ def check_once(args, state):
         report(allowed, description)
         if not allowed:
             if args.run:
+                notify("network")
                 report(False, "Network requirement not met. No NAS probe or backups started.")
                 return 0
             print("[INFO] Network requirement not met. Continuing diagnostics only.", flush=True)
@@ -240,22 +272,30 @@ def check_once(args, state):
     state.mkdir(parents=True, exist_ok=True)
     with (state / "schedule.lock").open("a") as lock:
         if not try_lock(lock):
+            notify("locked")
             report(False, f"Another scheduler holds {lock.name}")
             return 0
         report(True, f"Scheduler lock acquired: {lock.name}")
         available = backup_available(state)
         report(available, "No transfer running" if available else "Another transfer is running")
         if args.run and not available:
+            notify("busy")
             return 0
         due = due_sources(args, state)
         if args.run and not due:
+            notify("idle")
             report(False, "NAS probe skipped")
             return 0
 
         if not nas_readable(args.nas_probe_path):
+            notify("nas")
             print(f"[FAIL] Cannot read {args.nas_probe_path}", file=sys.stderr)
             return 1
         report(True, f"NAS read access to {args.nas_probe_path}")
+        if not args.run:
+            notify(
+                "network" if not allowed else "busy" if not available else "check", count=len(due)
+            )
         if not (allowed and available and due):
             return 0
 
@@ -375,8 +415,8 @@ def parse_args(argv=None):
         elif key in ("DEVICE_HOURS", "CLOUD_HOURS"):
             try:
                 value = positive_hours(value)
-            except ValueError, argparse.ArgumentTypeError:
-                parser.error(f"{args.config}: {key} must be a positive whole number")
+            except (ValueError, argparse.ArgumentTypeError) as error:
+                parser.error(f"{args.config}: {key} must be a positive whole number ({error})")
         elif key == "MYNAS" and value == "auto":
             value = find_binary(Path(__file__).resolve())
         setattr(args, name, value)
@@ -389,7 +429,11 @@ def main():
         state = Path.home() / ".local/state"
     try:
         return check_once(parse_args(), state / "mynas")
+    except KeyboardInterrupt:
+        notify("interrupted")
+        return 130
     except (OSError, ValueError, subprocess.SubprocessError) as error:
+        notify("error")
         print(error, file=sys.stderr)
         return 1
 

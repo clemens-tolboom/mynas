@@ -274,6 +274,19 @@ The script exits after one pass. For automatic backups, have a user timer
 invoke it every five minutes with absolute paths and rclone on PATH.
 Use `--no-stationary` to require Ethernet or the configured Wi-Fi name. Linux uses `ip` and `nmcli` for that check.
 
+### Optional Hammerspoon alerts on macOS
+
+Copy [mynas_notify.lua](macos/mynas_notify.lua) into `~/.hammerspoon/`,
+add `require("mynas_notify")` to your existing `init.lua` and reload
+Hammerspoon. Test the display with `open hammerspoon://mynas`.
+
+The scheduler detects the module file and sends alerts for manual and
+automated invocations. Checks and previews show how many sources are due.
+A live run reports the start, then the success count and elapsed time.
+A skipped run explains why. The URL handler can only display messages.
+It never starts a backup. Notification delivery errors leave the scheduler
+exit status and backup timers unchanged.
+
 ## Backup summaries
 
 Each backup ends with a table showing each source's start, stop, duration
