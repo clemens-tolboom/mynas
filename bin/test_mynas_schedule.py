@@ -1,9 +1,14 @@
 import importlib.util
+import json
 import os
+import subprocess
 import tempfile
 import time
 import unittest
 from argparse import Namespace
+from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,53 +17,104 @@ TEMPLATE = SCRIPT.parent.parent / "config/dist.schedules.env"
 spec = importlib.util.spec_from_file_location("mynas_schedule", SCRIPT)
 schedule = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(schedule)
+TEST_CONFIG = SCRIPT.parent.parent / "test.schedules.env"
 
 
 def parse_defaults(argv):
-    return schedule.parse_args(argv, paths=[TEMPLATE])
+    return schedule.parse_args(["--config", str(TEMPLATE), *argv])
+
+
+def backup_result(*rows, code=0):
+    sources = [
+        {
+            "source": name,
+            "status": status,
+            "stop": datetime.fromtimestamp(stop).astimezone().isoformat(),
+        }
+        for name, status, stop in rows
+    ]
+    return Namespace(returncode=code, stdout=json.dumps({"id": "test", "sources": sources}))
 
 
 class SettingsTests(unittest.TestCase):
     def test_checkout_and_standalone(self):
         with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            template = root / "config/dist.schedules.env"
-            template.parent.mkdir()
-            template.write_text(TEMPLATE.read_text())
+            root = Path(folder).resolve()
             home = root / "settings"
             runtime = home / "mynas/schedules.env"
             runtime.parent.mkdir(parents=True)
-            runtime.write_text(template.read_text().replace("DEVICE_HOURS=1", "DEVICE_HOURS=3"))
-            script = root / "bin/mynas-schedule.py"
-            local = root / ".schedule.env"
-            self.assertEqual(schedule.settings_files(script, home), [template, runtime])
-            local.write_text(
-                'SSID="Test Wi-Fi"\nSTATIONARY=true\nMYNAS=./bin/test\nCLOUD_HOURS=6\n'
+            runtime.write_text(TEMPLATE.read_text().replace("DEVICE_HOURS=1", "DEVICE_HOURS=3"))
+            (root / "config").mkdir()
+            (root / "config/dist.schedules.env").write_text("invalid")
+            (root / ".schedule.env").write_text("invalid")
+            local = root / "dev.schedules.env"
+            local.write_text(TEST_CONFIG.read_text().replace("STATIONARY=false", "STATIONARY=true"))
+            with patch.dict(os.environ, XDG_CONFIG_HOME=str(home)):
+                for script in (root / "bin/schedule.py", root / "standalone/schedule.py"):
+                    with patch.object(schedule, "__file__", str(script)):
+                        args = schedule.parse_args([])
+                        self.assertEqual(args.config, runtime)
+                        self.assertEqual(args.device_hours, 3)
+                args = schedule.parse_args(["--no-stationary", "--config", str(local)])
+                self.assertFalse(args.stationary)
+                self.assertEqual(args.device_hours, 1)
+                self.assertEqual(args.mynas, str(root / "fixtures/schedule-mynas.py"))
+                local.write_text("DEVICE_HOURS=2")
+                with self.assertRaisesRegex(ValueError, "missing"):
+                    schedule.parse_args(["--config", str(local)])
+
+    def test_missing_config(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.dict(os.environ, XDG_CONFIG_HOME=folder),
+        ):
+            with redirect_stderr(StringIO()) as log, self.assertRaises(SystemExit):
+                schedule.parse_args([])
+            self.assertIn("config/dist.schedules.env", log.getvalue())
+            self.assertIn("--config", log.getvalue())
+
+    def test_offline_fixture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            result = subprocess.run(
+                [str(SCRIPT.resolve()), "--config", str(TEST_CONFIG.resolve()), "--dry-run"],
+                cwd=folder,
+                env={**os.environ, "XDG_STATE_HOME": folder, "XDG_CONFIG_HOME": folder},
+                capture_output=True,
+                text=True,
+                check=True,
             )
-            paths = schedule.settings_files(script, home)
-            self.assertEqual(paths, [template, local])
-            args = schedule.parse_args([], paths)
-            self.assertEqual((args.device_hours, args.cloud_hours), (1, 6))
-            self.assertTrue(args.stationary)
-            self.assertEqual(args.ssid, "Test Wi-Fi")
-            self.assertEqual(args.mynas, str(root / "bin/test"))
-            args = schedule.parse_args(["--no-stationary", "--cloud-hours", "8"], paths)
-            self.assertFalse(args.stationary)
-            self.assertEqual(args.cloud_hours, 8)
-            paths = schedule.settings_files(root / "standalone/mynas-schedule.py", home)
-            self.assertEqual(paths, [runtime])
-            self.assertEqual(schedule.parse_args([], paths).device_hours, 3)
+            self.assertIn("Preview only: device/test-device", result.stdout)
+            self.assertIn("Preview only: cloud/test-cloud", result.stdout)
+            self.assertFalse((Path(folder) / "mynas").exists())
 
     def test_no_automatic_run_or_invalid_boolean(self):
         with tempfile.TemporaryDirectory() as folder:
-            local = Path(folder) / ".schedule.env"
+            local = Path(folder) / "dev.schedules.env"
             for value in ("RUN=true", "STATIONARY=maybe", "SSID=", 'NAS_PROBE_PATH="oops'):
-                local.write_text(value)
+                local.write_text(TEMPLATE.read_text() + "\n" + value)
                 with self.assertRaises(ValueError):
-                    schedule.parse_args([], [TEMPLATE, local])
+                    schedule.parse_args(["--config", str(local)])
 
 
 class ScheduleTests(unittest.TestCase):
+    @patch("sys.platform", "darwin")
+    @patch.object(schedule, "mac_network", return_value=(False, "macOS hid the Wi-Fi name"))
+    @patch("subprocess.run")
+    def test_blocked_run_reports_effective_settings(self, run, network):
+        with tempfile.TemporaryDirectory() as folder:
+            args = schedule.parse_args(
+                ["--run", "--cloud-hours", "8", "--config", str(TEST_CONFIG)]
+            )
+            with redirect_stdout(StringIO()) as log:
+                self.assertEqual(schedule.check_once(args, Path(folder)), 0)
+            lines = log.getvalue()
+            self.assertIn(f"Scheduler config: {TEST_CONFIG.absolute()}", lines)
+            self.assertIn("device 1h, cloud 8h", lines)
+            self.assertIn("STATIONARY=false allows Ethernet or Wi-Fi 'Test Wi-Fi'", lines)
+            self.assertIn("No NAS probe or backups started", lines)
+            network.assert_called_once_with("Test Wi-Fi")
+            run.assert_not_called()
+
     @patch.object(schedule, "output")
     def test_linux_network(self, output):
         for kind, active, expected in [
@@ -123,11 +179,13 @@ class ScheduleTests(unittest.TestCase):
             run.assert_not_called()
 
             available.return_value = True
-            run.return_value.returncode = 0
+            run.return_value = backup_result(("device/test", "OK", time.time()))
             schedule.check_once(args, state)
             schedule.check_once(args, state)
             run.assert_called_once()
-            self.assertEqual(run.call_args.args[0], ["mynas", "backup", "--source", "device/test"])
+            self.assertEqual(
+                run.call_args.args[0], ["mynas", "backup", "--source", "device/test", "--json"]
+            )
             network.assert_not_called()
 
     @patch.object(schedule, "active_sources", return_value=["device/test"])
@@ -158,12 +216,20 @@ class ScheduleTests(unittest.TestCase):
             self.assertFalse(stamp.exists())
 
             args.run = True
-            run.side_effect = [Namespace(returncode=n) for n in (1, 0, 7, 0, 0)]
+            run.side_effect = [
+                Namespace(returncode=1),
+                Namespace(returncode=0),
+                backup_result(("device/test", "FAILED", time.time()), code=7),
+                Namespace(returncode=0),
+                backup_result(("device/test", "OK", time.time())),
+            ]
             self.assertEqual(schedule.check_once(args, state), 1)
             self.assertEqual(schedule.check_once(args, state), 7)
             self.assertFalse(stamp.exists())
             self.assertEqual(schedule.check_once(args, state), 0)
-            self.assertEqual(run.call_args.args[0], ["mynas", "backup", "--source", "device/test"])
+            self.assertEqual(
+                run.call_args.args[0], ["mynas", "backup", "--source", "device/test", "--json"]
+            )
             self.assertTrue(stamp.exists())
             run.reset_mock()
             schedule.check_once(args, state)
@@ -186,13 +252,25 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(schedule.check_once(args, state), 0)
             self.assertFalse(state.exists())
             output.assert_called_once_with("mynas", "list")
-            self.assertEqual(
-                [call.args[0] for call in run.call_args_list],
-                [
-                    ["mynas", "backup", "--source", source, "--dry-run"]
-                    for source in ("device/mac", "cloud/docs")
-                ],
+            run.assert_called_once_with(
+                ["mynas", "backup", "--source", "device/mac", "--source", "cloud/docs", "--dry-run"]
             )
+
+    @patch("subprocess.run")
+    def test_bad_session_leaves_timers_unchanged(self, run):
+        args = parse_defaults(["--run"])
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryFile() as lock:
+            stamp = Path(folder) / "stamp"
+            ok = ("device/test", "OK", time.time())
+            for response in (
+                Namespace(returncode=0, stdout="bad json"),
+                backup_result(ok, ok),
+                backup_result(ok, ("cloud/unexpected", "OK", time.time())),
+                backup_result(),
+            ):
+                run.return_value = response
+                self.assertEqual(schedule.run_sources(args, [("device/test", stamp)], lock), 1)
+                self.assertFalse(stamp.exists())
 
     @patch.object(
         schedule, "active_sources", return_value=["device/mac", "cloud/docs", "cloud/mail"]
@@ -204,8 +282,30 @@ class ScheduleTests(unittest.TestCase):
         args = parse_defaults(["--stationary", "--run"])
         with tempfile.TemporaryDirectory() as folder:
             state = Path(folder)
-            run.side_effect = [Namespace(returncode=n) for n in (0, 7, 0)]
+            now = int(time.time())
+            run.return_value = backup_result(
+                ("device/mac", "OK", now - 60),
+                ("cloud/docs", "FAILED", now - 30),
+                ("cloud/mail", "OK", now),
+                code=7,
+            )
             self.assertEqual(schedule.check_once(args, state), 7)
+            run.assert_called_once()
+            self.assertEqual(
+                run.call_args.args[0],
+                [
+                    args.mynas,
+                    "backup",
+                    "--source",
+                    "device/mac",
+                    "--source",
+                    "cloud/docs",
+                    "--source",
+                    "cloud/mail",
+                    "--json",
+                ],
+            )
+            self.assertEqual((state / "scheduled-success-device-mac").stat().st_mtime, now - 60)
 
             def due():
                 return [source for source, stamp in schedule.due_sources(args, state)]

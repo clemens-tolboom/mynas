@@ -1,6 +1,7 @@
 //! Backup timing tables and read-only history. No rclone session is required.
 use crate::config::valid_id;
 use jiff::{Zoned, civil::Date};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
@@ -22,6 +23,26 @@ struct Row {
     start: Zoned,
     stop: Option<Zoned>,
     failed: bool,
+}
+
+impl Row {
+    fn status(&self) -> &'static str {
+        if self.stop.is_none() {
+            "INCOMPLETE"
+        } else if self.failed {
+            "FAILED"
+        } else {
+            "OK"
+        }
+    }
+}
+
+fn json_timing(start: &Zoned, stop: Option<&Zoned>) -> Value {
+    json!({
+        "start": start.strftime(STAMP).to_string(),
+        "stop": stop.map(|t| t.strftime(STAMP).to_string()),
+        "duration_seconds": stop.map(|t| elapsed(start, t)),
+    })
 }
 
 pub struct Session {
@@ -88,6 +109,24 @@ impl Session {
         }
     }
 
+    pub fn json(&self) -> Value {
+        let mut session = json_timing(&self.start, self.stop.as_ref());
+        session["id"] = json!(self.id);
+        session["inferred"] = json!(self.inferred);
+        session["sources"] = Value::Array(
+            self.rows
+                .iter()
+                .map(|row| {
+                    let mut source = json_timing(&row.start, row.stop.as_ref());
+                    source["source"] = json!(row.name);
+                    source["status"] = json!(row.status());
+                    source
+                })
+                .collect(),
+        );
+        session
+    }
+
     pub fn render(&self, brief: bool) -> String {
         let failed = self.rows.iter().filter(|row| row.failed).count();
         let ok = self
@@ -121,13 +160,7 @@ impl Session {
             format!("{:<width$}  Start     Stop      Duration  Status", "Source"),
         ];
         for row in &self.rows {
-            let status = if row.stop.is_none() {
-                "INCOMPLETE"
-            } else if row.failed {
-                "FAILED"
-            } else {
-                "OK"
-            };
+            let status = row.status();
             lines.push(format!(
                 "{:<width$}  {}  {status}",
                 row.name,
@@ -235,7 +268,11 @@ fn history(reader: &mut impl BufRead) -> io::Result<Vec<Session>> {
     Ok(sessions)
 }
 
-pub fn summarize(path: &Path, mode: Selection) -> Result<String, Box<dyn std::error::Error>> {
+pub fn summarize(
+    path: &Path,
+    mode: Selection,
+    json: bool,
+) -> Result<String, Box<dyn std::error::Error>> {
     if let Selection::Date(date) = &mode
         && (date.len() != 8
             || !date.bytes().all(|b| b.is_ascii_digit())
@@ -248,6 +285,7 @@ pub fn summarize(path: &Path, mode: Selection) -> Result<String, Box<dyn std::er
         Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
         Err(e) => return Err(e.into()),
     };
+    let single = matches!(mode, Selection::Last | Selection::Session(_));
     let brief = matches!(mode, Selection::List);
     match mode {
         Selection::Last => sessions = sessions.pop().into_iter().collect(),
@@ -261,6 +299,15 @@ pub fn summarize(path: &Path, mode: Selection) -> Result<String, Box<dyn std::er
             sessions.retain(|s| s.start.strftime("%Y%m%d").to_string() == date)
         }
         _ => {}
+    }
+    if json {
+        let mut items = sessions.iter().map(Session::json);
+        let value = if single {
+            items.next().unwrap_or(Value::Null)
+        } else {
+            Value::Array(items.collect())
+        };
+        return Ok(value.to_string());
     }
     if sessions.is_empty() {
         return Ok("No backup sessions found.".into());

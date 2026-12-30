@@ -1,14 +1,14 @@
 [package]
 name = "mynas-core"
-version = "0.1.40"
+version = "0.1.41"
 edition.workspace = true
 
 [features]
-librclone = ["dep:serde_json"]
+librclone = []
 
 [dependencies]
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
-serde_json = { workspace = true, optional = true }
+serde_json = { workspace = true }
 
 [[test]]
 name = "librclone"

@@ -273,6 +273,22 @@ impl Fixture {
         assert_eq!(fs::read_to_string(second.join("after.txt"))?, "still ran");
         assert_eq!(fs::read_to_string(&old)?, "original");
 
+        let live = self.command(
+            &[
+                "backup",
+                "--source",
+                "device/test",
+                "--source",
+                "cloud/second",
+                "--json",
+            ],
+            1,
+        )?;
+        let result: serde_json::Value = serde_json::from_str(&live)?;
+        assert_eq!(result["sources"][0]["status"], "FAILED");
+        assert_eq!(result["sources"][1]["status"], "OK");
+        assert_eq!(live, self.command(&["summary", "--json"], 0)?);
+        let summary = self.command(&["summary"], 0)?;
         let log = root.join("state/mynas/mynas.log");
         assert!(!root.join("Library/Logs/mynas/mynas.log").exists());
         let history = fs::read_to_string(&log)?;

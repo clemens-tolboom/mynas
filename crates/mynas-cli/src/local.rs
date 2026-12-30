@@ -26,15 +26,16 @@ pub fn run(command: Command, path: Option<PathBuf>) -> ExitCode {
         Ok(cfg) => cfg,
         Err(e) => return bad_config(Some(&path), e, checking),
     };
-    let (sources, verbosity, action) = match command {
+    let (sources, verbosity, action, json) = match command {
         Command::List => return list(&cfg),
         Command::Check => return check(&cfg, &path),
-        Command::Preview { sources, verbosity } => (sources, verbosity, None),
+        Command::Preview { sources, verbosity } => (sources, verbosity, None, false),
         Command::Run {
+            json,
             action,
             sources,
             verbosity,
-        } => (sources, verbosity, Some(action)),
+        } => (sources, verbosity, Some(action), json),
         _ => unreachable!("help and version are handled before loading the config"),
     };
     // Validate the entire selection before opening a log or starting a transfer.
@@ -66,7 +67,7 @@ pub fn run(command: Command, path: Option<PathBuf>) -> ExitCode {
         eprintln!("{action} for {selection}");
     }
     #[cfg(feature = "librclone")]
-    match crate::live::run(&cfg, action) {
+    match crate::live::run(&cfg, action, json) {
         Ok(code) => code,
         Err(err) => {
             eprintln!("backup failed: {err}");
@@ -75,6 +76,7 @@ pub fn run(command: Command, path: Option<PathBuf>) -> ExitCode {
     }
     #[cfg(not(feature = "librclone"))]
     {
+        let _ = json;
         eprintln!(
             "This build has no librclone support. Use pixi run mynas or build with --features librclone."
         );

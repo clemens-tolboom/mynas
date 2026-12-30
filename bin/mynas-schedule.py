@@ -3,6 +3,7 @@
 
 import argparse
 import fcntl
+import json
 import math
 import os
 import re
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 
@@ -127,33 +129,85 @@ def nas_readable(probe_path):
     return result.returncode == 0
 
 
+def session_results(stdout, due):
+    """Validate the entire response before changing any timers."""
+    session = json.loads(stdout)
+    if not isinstance(session, dict) or not isinstance(session.get("sources"), list):
+        raise ValueError("expected a backup session")
+    results = {}
+    for row in session["sources"]:
+        name = row["source"]
+        status = row["status"]
+        if name in results or status not in ("OK", "FAILED", "INCOMPLETE"):
+            raise ValueError(f"unexpected result for {name}")
+        finished = None
+        if status == "OK":
+            stop = datetime.fromisoformat(row["stop"])
+            if stop.tzinfo is None:
+                raise ValueError(f"missing time zone for {name}")
+            finished = stop.timestamp()
+        results[name] = (status, finished)
+    if results.keys() != {source for source, _ in due}:
+        raise ValueError("reported sources differ from the requested sources")
+    return session["id"], results
+
+
 def run_sources(args, due, lock=None):
-    status = 0
+    if not due:
+        return 0
+    command = [args.mynas, "backup"]
+    for source, _ in due:
+        command.extend(["--source", source])
+    if args.dry_run:
+        return subprocess.run([*command, "--dry-run"]).returncode
+    if not args.run:
+        print("Would run", *command, "--json")
+        return 0
+
+    result = subprocess.run(
+        [*command, "--json"], pass_fds=(lock.fileno(),), stdout=subprocess.PIPE, text=True
+    )
+    try:
+        session_id, results = session_results(result.stdout, due)
+    except (ValueError, KeyError, TypeError, OverflowError) as error:
+        print(f"[FAIL] Invalid backup JSON: {error}. Timers unchanged.", file=sys.stderr)
+        return result.returncode or 1
+
+    print(f"[INFO] Backup session: {session_id}")
+    code = result.returncode
     for source, stamp in due:
-        command = [args.mynas, "backup", "--source", source]
-        if args.dry_run:
-            result = subprocess.run([*command, "--dry-run"])
-        elif args.run:
-            result = subprocess.run(command, pass_fds=(lock.fileno(),))
-            if result.returncode == 0:
-                stamp.touch()
+        status, finished = results[source]
+        print(f"[{status}] {source}")
+        if finished is None:
+            code = code or 1
         else:
-            print("Would run", *command)
-            continue
-        if result.returncode:
-            print(f"[FAIL] {source} exited with {result.returncode}", file=sys.stderr)
-            status = status or result.returncode
-    return status
+            stamp.touch()
+            os.utime(stamp, (finished, finished))
+    return code
+
+
+def show_settings(args, state):
+    mode = "offline preview" if args.dry_run else "run" if args.run else "check only"
+    print(f"[INFO] Mode: {mode}")
+    print(f"[INFO] Scheduler config: {args.config}")
+    print(f"[INFO] mynas: {args.mynas}")
+    print(f"[INFO] Schedule state: {state}")
+    print(f"[INFO] Intervals: device {args.device_hours}h, cloud {args.cloud_hours}h")
+    if not args.dry_run:
+        policy = "any network" if args.stationary else f"Ethernet or Wi-Fi {args.ssid!r}"
+        print(f"[INFO] STATIONARY={str(args.stationary).lower()} allows {policy}")
+        print(f"[INFO] NAS read probe: {args.nas_probe_path}")
+    sys.stdout.flush()
 
 
 def check_once(args, state):
+    show_settings(args, state)
     if args.dry_run:
         print("[INFO] Offline preview of due sources. No network or lock checks.", flush=True)
         return run_sources(args, due_sources(args, state))
 
     if args.stationary:
         allowed = True
-        print("[INFO] Stationary mode skips Wi-Fi and Ethernet checks", flush=True)
     else:
         network = mac_network if sys.platform == "darwin" else linux_network
         try:
@@ -163,8 +217,11 @@ def check_once(args, state):
                 raise
             allowed, description = False, str(error)
         report(allowed, description)
-        if not allowed and args.run:
-            return 0
+        if not allowed:
+            if args.run:
+                report(False, "Network requirement not met. No NAS probe or backups started.")
+                return 0
+            print("[INFO] Network requirement not met. Continuing diagnostics only.", flush=True)
 
     state.mkdir(parents=True, exist_ok=True)
     with (state / "schedule.lock").open("a") as lock:
@@ -195,41 +252,29 @@ def positive_hours(value):
 SETTINGS = {"STATIONARY", "SSID", "NAS_PROBE_PATH", "MYNAS", "DEVICE_HOURS", "CLOUD_HOURS"}
 
 
-def settings_files(script, config_home):
-    root = script.parent.parent
-    template = root / "config/dist.schedules.env"
-    local = root / ".schedule.env"
-    runtime = config_home / "mynas/schedules.env"
-    if script.parent.name == "bin" and template.is_file():
-        override = local if local.is_file() else runtime
-        return [template, override] if override.is_file() else [template]
-    return [runtime]
-
-
-def load_settings(paths):
+def load_settings(path):
     settings = {}
-    for path in paths:
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            key, _, value = line.partition("=")
-            key, value = key.strip(), value.strip()
-            if value.startswith(("'", '"')):
-                if len(value) < 2 or value[-1] != value[0]:
-                    raise ValueError(f"{path}:{number}: unmatched quote")
-                value = value[1:-1]
-            if key not in SETTINGS or not value:
-                raise ValueError(f"{path}:{number}: unknown or empty setting {key}")
-            if key == "MYNAS" and "/" in value:
-                value = str(path.parent / Path(value).expanduser())
-            settings[key] = value
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if value.startswith(("'", '"')):
+            if len(value) < 2 or value[-1] != value[0]:
+                raise ValueError(f"{path}:{number}: unmatched quote")
+            value = value[1:-1]
+        if key not in SETTINGS or not value:
+            raise ValueError(f"{path}:{number}: unknown or empty setting {key}")
+        if key == "MYNAS" and "/" in value:
+            value = str(path.parent / Path(value).expanduser())
+        settings[key] = value
 
     missing = SETTINGS - settings.keys()
     if missing:
-        raise ValueError(f"{paths[-1]}: missing {', '.join(sorted(missing))}")
+        raise ValueError(f"{path}: missing {', '.join(sorted(missing))}")
     if settings["STATIONARY"].lower() not in ("true", "false"):
-        raise ValueError("STATIONARY must be true or false")
+        raise ValueError(f"{path}: STATIONARY must be true or false")
     return settings
 
 
@@ -243,51 +288,46 @@ def find_binary(script):
     return str(script.parent.parent / "dist/mynas")
 
 
-def parse_args(argv=None, paths=None):
-    script = Path(__file__).resolve()
-    if paths is None:
-        home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-        paths = settings_files(script, home)
-    settings = load_settings(paths)
-    binary = settings["MYNAS"]
-    if binary == "auto":
-        binary = find_binary(script)
+def parse_args(argv=None):
+    home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    default = home / "mynas/schedules.env"
     parser = argparse.ArgumentParser(
         description=(
             "By default, check once without starting a backup. "
             "Diagnostics probe the NAS even if the network check fails. "
             "Each source is due initially and after its interval since its last scheduled success."
         ),
-        epilog="Settings loaded in order: " + ", ".join(map(str, paths)),
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        epilog="Command-line options override the selected file. Only --run starts backups.",
+        allow_abbrev=False,
+    )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=default,
+        help="complete scheduler settings file (default: %(default)s)",
     )
     parser.add_argument(
         "--stationary",
         action=argparse.BooleanOptionalAction,
-        default=settings["STATIONARY"].lower() == "true",
         help="skip the Ethernet or Wi-Fi requirement but still require NAS access",
     )
-    parser.add_argument("--ssid", default=settings["SSID"], help="allowed Wi-Fi name")
+    parser.add_argument("--ssid", help="allowed Wi-Fi name")
     parser.add_argument(
         "--nas-probe-path",
-        default=settings["NAS_PROBE_PATH"],
         help="rclone path to check for read access (does not change backup destinations)",
     )
     parser.add_argument(
         "--mynas",
-        default=binary,
         help="path to the standalone mynas executable",
     )
     parser.add_argument(
         "--device-hours",
         type=positive_hours,
-        default=settings["DEVICE_HOURS"],
         help="hours between device backups",
     )
     parser.add_argument(
         "--cloud-hours",
         type=positive_hours,
-        default=settings["CLOUD_HOURS"],
         help="hours between cloud backups",
     )
     mode = parser.add_mutually_exclusive_group()
@@ -297,7 +337,30 @@ def parse_args(argv=None, paths=None):
         help="preview due sources offline without network or lock checks",
     )
     mode.add_argument("--run", action="store_true", help="back up due sources when all checks pass")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    args.config = args.config.expanduser().absolute()
+    try:
+        settings = load_settings(args.config)
+    except FileNotFoundError:
+        parser.error(
+            f"No scheduler config at {args.config}. Copy config/dist.schedules.env there "
+            "and edit it, or select a file with --config."
+        )
+    for key, value in settings.items():
+        name = key.lower()
+        if getattr(args, name) is not None:
+            continue
+        if key == "STATIONARY":
+            value = value.lower() == "true"
+        elif key in ("DEVICE_HOURS", "CLOUD_HOURS"):
+            try:
+                value = positive_hours(value)
+            except ValueError, argparse.ArgumentTypeError:
+                parser.error(f"{args.config}: {key} must be a positive whole number")
+        elif key == "MYNAS" and value == "auto":
+            value = find_binary(Path(__file__).resolve())
+        setattr(args, name, value)
+    return args
 
 
 def main():

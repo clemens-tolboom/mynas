@@ -5,12 +5,12 @@ pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
 
   check                              Validate settings and excludes, and show inactive sources
   list                               Show configured and inactive sources
-  summary [--list | --all | --date YYYYMMDD | --session ID]
+  summary [--json] [--list | --all | --date YYYYMMDD | --session ID]
                                      Show the latest or selected backups from the log
   backup                             Same as list
   backup --dry-run (--all | --source ID) [-v|-vv]
                                      Print the sync plan without running it
-  backup (--all | --source ID)       Sync and prune after successful transfer
+  backup (--all | --source ID) [--json]  Sync and prune after successful transfer
   backup list [--source ID]          List version folders
   backup search PATH [--source ID]   Find a path in current and versions
   backup search [--source ID] -- PATH  Search for a name starting with a dash
@@ -44,13 +44,14 @@ pub enum Command {
     Help,
     Version,
     Check,
-    Summary(Selection),
+    Summary(Selection, bool),
     List,
     Preview {
         sources: Vec<String>,
         verbosity: u8,
     },
     Run {
+        json: bool,
         action: Backup,
         sources: Vec<String>,
         verbosity: u8,
@@ -104,6 +105,8 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
 }
 
 fn summary(args: &mut impl Iterator<Item = String>) -> Result<Command, String> {
+    let mut args = args.peekable();
+    let mut json = args.next_if(|s| s == "--json").is_some();
     let mode = match args.next().as_deref() {
         None => Selection::Last,
         Some("--list") => Selection::List,
@@ -115,10 +118,17 @@ fn summary(args: &mut impl Iterator<Item = String>) -> Result<Command, String> {
         Some(arg) if arg.starts_with("--session=") => Selection::Session(arg[10..].into()),
         Some(other) => return Err(format!("unsupported summary argument: {other}")),
     };
-    Ok(Command::Summary(mode))
+    if !json {
+        json = args.next_if(|s| s == "--json").is_some();
+    }
+    if let Some(extra) = args.next() {
+        return Err(format!("unexpected argument: {extra}"));
+    }
+    Ok(Command::Summary(mode, json))
 }
 
 fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<Command, String> {
+    let mut json = false;
     let mut dry = false;
     let mut all = false;
     let mut sources = Vec::new();
@@ -127,6 +137,7 @@ fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => return Ok(Command::Help),
+            "--json" => json = true,
             "--dry-run" => dry = true,
             "--all" => all = true,
             "--source" => {
@@ -164,6 +175,9 @@ fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<
     if all && !sources.is_empty() {
         return Err("--all and --source cannot be combined".into());
     }
+    if json && (dry || subcommand.is_some() || (!all && sources.is_empty())) {
+        return Err("--json requires a backup sync with --all or --source".into());
+    }
     let action = match subcommand.as_deref() {
         Some(_) if dry => return Err("--dry-run applies only to backup syncs".into()),
         Some("search") => Backup::Search(path.ok_or("backup search requires a path")?),
@@ -181,6 +195,7 @@ fn backup(args: &mut impl Iterator<Item = String>, mut verbosity: u8) -> Result<
         _ => unreachable!(),
     };
     Ok(Command::Run {
+        json,
         action,
         sources,
         verbosity,
@@ -201,6 +216,10 @@ mod tests {
         for args in [
             "backup --dry-run",
             "-v backup --dry-run -v",
+            "summary --json --all --list",
+            "backup --json",
+            "backup list --json",
+            "backup --all --dry-run --json",
             "backup --source cloud/a --all",
             "backup --source cloud/a --source",
             "backup --source --dry-run",

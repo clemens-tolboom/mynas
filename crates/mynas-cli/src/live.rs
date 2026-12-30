@@ -5,7 +5,11 @@ use mynas_core::run::{Action, Outcome};
 use mynas_core::{Error, Rclone};
 use std::process::ExitCode;
 
-pub fn run(cfg: &Config, command: Backup) -> Result<ExitCode, Box<dyn std::error::Error>> {
+pub fn run(
+    cfg: &Config,
+    command: Backup,
+    json: bool,
+) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let action = match &command {
         Backup::Sync => Action::Sync,
         Backup::Versions => Action::List,
@@ -25,6 +29,7 @@ pub fn run(cfg: &Config, command: Backup) -> Result<ExitCode, Box<dyn std::error
             String::new()
         };
         match report.result {
+            Ok(_) if json => {}
             Ok(Outcome::Synced {
                 origin,
                 current,
@@ -73,7 +78,11 @@ pub fn run(cfg: &Config, command: Backup) -> Result<ExitCode, Box<dyn std::error
         return Ok(ExitCode::FAILURE);
     }
     if let Some(session) = session {
-        println!("{}", session.render(false));
+        if json {
+            println!("{}", session.json());
+        } else {
+            println!("{}", session.render(false));
+        }
     }
     Ok(ExitCode::from(code))
 }

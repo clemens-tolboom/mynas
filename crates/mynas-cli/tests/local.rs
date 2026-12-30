@@ -338,6 +338,8 @@ fn bad_profiles_and_missing_files() {
 #[test]
 fn session_history_without_config() {
     let h = Home::new("summary");
+    assert_eq!(h.run("summary --json", 0).0.trim(), "null");
+    assert_eq!(h.run("summary --json --all", 0).0.trim(), "[]");
     fs::remove_file(h.path("mynas.conf")).unwrap();
     assert_eq!(h.run("summary", 0).0, "No backup sessions found.\n");
     let dir = h.0.join("state/mynas");
@@ -345,6 +347,16 @@ fn session_history_without_config() {
     let mut data = b"rclone noise \xff\n".to_vec();
     data.extend_from_slice(include_bytes!("../../../fixtures/sessions.log"));
     fs::write(dir.join("mynas.log"), data).unwrap();
+    let json = |args: &str| serde_json::from_str::<serde_json::Value>(&h.run(args, 0).0).unwrap();
+    let all = json("summary --all --json");
+    assert_eq!(all.as_array().unwrap().len(), 4);
+    assert_eq!(all[0]["inferred"], true);
+    assert_eq!(all[0]["duration_seconds"], 10);
+    assert_eq!(json("summary --json --date 20261227")[0], all[0]);
+    assert_eq!(json("summary --session a --json"), all[2]);
+    assert_eq!(json("summary --json"), all[3]);
+    assert_eq!(all[3]["sources"][0]["status"], "INCOMPLETE");
+    assert!(all[3]["stop"].is_null());
     let latest = h.run("summary", 0).0;
     assert!(
         latest.contains("cloud/b") && latest.contains("INCOMPLETE") && !latest.contains("cloud/a")

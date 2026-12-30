@@ -12,3 +12,4 @@ dist/
 
 # Local scheduler settings
 /.schedule.env
+/dev.schedules.env

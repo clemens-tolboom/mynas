@@ -206,16 +206,33 @@ Fix the reported problem and retry that source with `--source`.
 
 ## Schedule device and cloud backups
 
-Run `./bin/mynas-schedule.py --help` to see effective defaults and settings
-files. The executable uses Python 3.9+ on Linux and macOS without Pixi.
+The scheduler runs directly with Python 3.9+ on Linux and macOS.
+Both a checkout and an installed copy read one complete file,
+`~/.config/mynas/schedules.env` (or `$XDG_CONFIG_HOME/mynas/schedules.env`).
+For first-time setup, copy [config/dist.schedules.env](config/dist.schedules.env)
+there and edit all six settings. The scheduler prints the selected path and
+effective settings before checking backups.
 
-- **Checkout** — defaults come from [config/dist.schedules.env](config/dist.schedules.env).
-  Add overrides to `.schedule.env` at the project root for local tests.
-  Git ignores this file. When present it replaces the user settings layer.
-- **Standalone** — copy the executable and put a complete copy of
-  `config/dist.schedules.env` in `~/.config/mynas/schedules.env`.
-  If `XDG_CONFIG_HOME` is set, use its `mynas/` directory instead.
-  The checkout also reads this user file when no local override exists.
+Use `--config FILE` to replace the user file for one invocation. No files are
+merged. The scheduler never searches the checkout for settings.
+
+| Command | Purpose |
+| --- | --- |
+| `./bin/mynas-schedule.py` | Check the user schedule, including NAS access, without starting backups. |
+| `./bin/mynas-schedule.py --config ./dev.schedules.env --dry-run` | Preview real sources with local development settings. |
+| `./bin/mynas-schedule.py --config ./test.schedules.env --dry-run` | Preview two fictitious sources with the bundled stub. |
+| `python3 -B -m unittest bin/test_mynas_schedule.py` | Run the scheduler tests offline. |
+
+For local development, copy the template to `dev.schedules.env` in the
+project root and set `MYNAS=./dist/mynas`. Git ignores this file.
+If migrating from `.schedule.env`, copy your values into the complete file.
+
+`--config` selects scheduler settings only. The real executable still uses
+your backup sources and destinations. The scheduler still uses the same
+success timestamps unless you set a separate `XDG_STATE_HOME`.
+Use `--dry-run` for offline tests. Normal diagnostics probe the NAS even
+when network identification fails. With `--run`, that failure stops the
+scheduler before the probe.
 
 Set `NAS_PROBE_PATH` to an rclone folder the scheduler can list, such as
 `nas-carol:home`. If this check fails, all due backups wait for the next check.
@@ -231,6 +248,9 @@ contacting the NAS or changing the schedule. Do not execute the printed commands
 
 Device sources are due every **1 hour** and cloud sources every **24 hours**.
 Override either interval with `--device-hours` or `--cloud-hours`.
+The scheduler passes all due sources to one invocation using repeated
+`--source` options. Each run creates one session. Previews also use one
+invocation. Use mynas 0.1.41 or later for the scheduler's JSON results.
 Each source's interval starts when its scheduled backup succeeds.
 Failed sources stay due for the next check.
 
@@ -263,6 +283,13 @@ pixi run mynas summary --session ID     # Replace ID with one from --list
 pixi run mynas summary --date 20261228  # Local start date
 pixi run mynas summary --all            # Every logged session
 ```
+
+For machine-readable output, use `mynas summary --json` for the latest
+session or `mynas summary --session ID --json` for a specific one.
+`mynas summary --all --json` returns an array. Adding `--json` to a live
+backup sends the same session object to stdout even when logging is off.
+Check each source's `status` on partial failures. The process still exits
+with a nonzero code and diagnostics go to stderr.
 
 The standalone `./dist/mynas summary` reads the same log. A missing finish
 record can mean a backup is still running or was interrupted. Older logs

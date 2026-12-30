@@ -113,12 +113,13 @@ the next successful sync. Omit the setting to disable the count limit.
 See [Schedule device and cloud backups](README.md#schedule-device-and-cloud-backups)
 for invocation examples.
 
-A standalone copy reads all six settings from
-`~/.config/mynas/schedules.env`, honoring `XDG_CONFIG_HOME`. In a checkout, the script starts with
-[config/dist.schedules.env](config/dist.schedules.env) and applies the
-project root's `.schedule.env` if present. Otherwise it applies the user
-file if available. Command-line options take priority. Use `--help` to see
-the loaded paths and effective defaults.
+Both checkout and standalone invocations read all six settings from one file.
+The default is `~/.config/mynas/schedules.env`, honoring `XDG_CONFIG_HOME`.
+`--config FILE` selects a complete replacement. A missing or incomplete
+file is an error. Explicit command-line options take priority.
+[config/dist.schedules.env](config/dist.schedules.env) is a setup template.
+Local `dev.schedules.env` and the offline fixture `test.schedules.env` require
+explicit selection. The scheduler reports the selected path before checks.
 
 | Setting | Distributed example | Purpose |
 | --- | --- | --- |
@@ -135,10 +136,13 @@ the loaded paths and effective defaults.
 | `--dry-run` | Preview due sources offline, skipping network, lock and NAS checks. |
 | `--run` | Require an allowed network, an available lock, no detected backup for the user, a due source and a successful NAS probe. |
 
-The scheduler holds `schedule.lock` while running due sources one at a time.
-Each successful invocation of `mynas backup --source ID` updates the
-modification time of `scheduled-success-<kind>-<name>`. A failed source
-stays due. Manual backups and previews leave these times unchanged.
+The scheduler holds `schedule.lock` across one `mynas backup --json`
+invocation with a repeated `--source ID` for each due source. A preview
+uses the same selection with `--dry-run`. The scheduler validates the returned
+source set before updating `scheduled-success-<kind>-<name>` modification
+times from each successful source's stop time, even on a nonzero exit.
+Failures and incomplete sources stay due. Missing or unreadable results,
+manual backups and previews leave these times unchanged.
 
 The scheduler stores these files under `~/.local/state/mynas/` or
 `$XDG_STATE_HOME/mynas/` when set. A source without a timestamp uses
@@ -169,3 +173,16 @@ or `--all` with `mynas summary`. Sessions use logged IDs and recorded UTC
 offsets. For older logs, a different source starting within one second of
 the previous finish can belong to the same estimated session. Missing end
 times remain unknown.
+
+### Session JSON
+
+`backup --json` with an explicit sync selection and `summary --json`
+emit one session object. The latest summary is `null` for empty history.
+`--session ID` selects one object. An unknown ID is an error.
+`--all`, `--list` and `--date YYYYMMDD` return arrays of sessions.
+
+A session contains `id`, `inferred` (estimated grouping), `sources` in
+execution order, `start`, `stop` and `duration_seconds`. Each source has the
+same timing fields plus `source` and `status` (`OK`, `FAILED` or `INCOMPLETE`).
+Timestamps include the UTC offset. Missing stop times and durations are
+`null`. A partial failure returns the session and a nonzero exit code.
