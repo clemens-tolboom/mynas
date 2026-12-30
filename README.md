@@ -17,11 +17,26 @@ On x86-64 Linux or Apple silicon macOS, [install the build tools](RUST.md#set-up
 and run this from the project root.
 
 ```sh
-pixi run build
+pixi run -e librclone build
 ```
 
-This builds or reuses librclone and puts the standalone executable in
-`dist/mynas`. Check it with `./dist/mynas --version`.
+The build produces `dist/mynas` and `dist/release.json`.
+Check the binary with `./dist/mynas --version`.
+
+## Check an installation
+
+Run `mynas doctor` for an offline comparison with the running CLI's
+embedded release manifest. To compare your installed copy with a new
+build before upgrading, run the installed CLI from the project root.
+
+```sh
+~/.local/bin/mynas doctor --manifest dist/release.json
+```
+
+The command checks the running CLI, core and librclone build pin. On macOS
+it also looks for the optional Finder app and MyNas Spoon. Missing optional
+components are fine. Run `mynas manifest` to print the embedded expectations.
+Use `doctor --json` for [structured results](RUST.md#release-manifest).
 
 ## Try it without touching the NAS
 

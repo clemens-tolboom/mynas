@@ -1,6 +1,7 @@
 //! Offline diagnostics for every front end. Never open a remote or run another executable.
 use crate::config::{ConfigError, Settings};
 use crate::plan::{log_path, state_dir};
+use crate::release::{self, Comparison};
 use crate::sources::Origin;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,6 +30,7 @@ pub struct Finding {
     pub component: &'static str,
     pub subject: String,
     pub detail: String,
+    pub comparison: Option<Comparison>,
 }
 
 #[derive(Default)]
@@ -48,12 +50,19 @@ impl Report {
             .findings
             .iter()
             .map(|f| {
-                json!({
+                let mut row = json!({
                     "level": f.level.name(),
                     "component": f.component,
                     "subject": f.subject,
                     "detail": f.detail
-                })
+                });
+                if let Some(c) = &f.comparison {
+                    row["required"] = json!(c.required);
+                    row["status"] = json!(c.status);
+                    row["expected"] = json!(c.expected);
+                    row["actual"] = json!(c.actual);
+                }
+                row
             })
             .collect();
         json!({"healthy": self.healthy(), "findings": findings})
@@ -71,6 +80,7 @@ impl Report {
             component,
             subject: subject.to_string(),
             detail: detail.to_string(),
+            comparison: None,
         });
     }
 
@@ -144,9 +154,10 @@ pub fn check(path: &Path) -> Report {
     inspect(path, false)
 }
 
-pub fn doctor(path: &Path, cli_version: &str) -> Report {
+pub fn doctor(path: &Path, cli_version: &str, manifest: Option<&Path>) -> Report {
     let mut report = inspect(path, true);
-    report.installation(cli_version);
+    report.release(cli_version, manifest);
+    report.installation();
     report
 }
 
@@ -275,31 +286,54 @@ fn inspect(path: &Path, full: bool) -> Report {
 }
 
 impl Report {
-    fn installation(&mut self, cli_version: &str) {
-        self.add(
-            if cli_version == crate::VERSION {
-                Pass
+    fn release(&mut self, cli_version: &str, path: Option<&Path>) {
+        let source = path.map_or_else(|| "embedded".to_owned(), |p| p.display().to_string());
+        let doc = match release::load(path) {
+            Ok(doc) => doc,
+            Err(e) => {
+                self.add(Error, "manifest", source, e);
+                return;
+            }
+        };
+        self.add(Pass, "manifest", source, "");
+        if cli_version != crate::VERSION {
+            self.add(
+                Error,
+                "version",
+                "CLI / core",
+                "incompatible build versions",
+            );
+        }
+        for (component, comparison) in release::comparisons(&doc, cli_version) {
+            let level = match (comparison.required, comparison.status) {
+                (_, "current") | (false, "missing") => Pass,
+                (true, "missing" | "incompatible") => Error,
+                _ => Warning,
+            };
+            let subject = if comparison.required {
+                "required"
             } else {
-                Error
-            },
-            "version",
-            "CLI / core",
-            format!("{cli_version} / {}", crate::VERSION),
-        );
-        self.add(
-            if cfg!(feature = "librclone") {
-                Pass
-            } else {
-                Warning
-            },
-            "librclone",
-            "embedded",
-            if cfg!(feature = "librclone") {
-                crate::LIBRCLONE_PIN
-            } else {
-                "unavailable"
-            },
-        );
+                "optional"
+            };
+            let detail = match (comparison.status, comparison.actual.as_deref()) {
+                ("current", Some(actual)) => format!("{actual} (current)"),
+                (_, None) if !comparison.required => "not installed".to_owned(),
+                (_, None) => format!("missing (expected {})", comparison.expected),
+                (status, Some(actual)) => {
+                    format!("{actual} ({status}, expected {})", comparison.expected)
+                }
+            };
+            self.findings.push(Finding {
+                level,
+                component,
+                subject: subject.into(),
+                detail,
+                comparison: Some(comparison),
+            });
+        }
+    }
+
+    fn installation(&mut self) {
         if let Ok(exe) = env::current_exe() {
             self.add(Pass, "executable", exe.display(), "running");
             if let Some(home) = env::home_dir() {

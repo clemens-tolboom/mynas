@@ -15,6 +15,13 @@ The preview prints commands that would perform a real sync if you ran them.
 It does not check NAS access. Use `./mynas --config /path/to/mynas.conf check`
 to select a different configuration.
 
+## Check an installed release
+
+The archive includes `release.json`. To compare your installed CLI with
+this release, run `~/.local/bin/mynas doctor --manifest ./release.json`
+from the extracted folder. The app and MyNas Spoon are optional.
+The comparison works offline and leaves your installation unchanged.
+
 ## First setup
 
 The default configuration is `~/.config/mynas/mynas.conf` or

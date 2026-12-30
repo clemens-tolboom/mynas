@@ -450,6 +450,81 @@ fn doctor_checks_ssh_files_without_printing_secrets() {
         "other.local,nas.local ssh-ed25519 never-print",
     )
     .unwrap();
-    let (output, _) = h.run_with_remotes("doctor", 0, &remotes);
+    let (output, _) =
+        h.run_with_remotes("doctor", i32::from(!cfg!(feature = "librclone")), &remotes);
     assert!(!output.contains("never-print"));
+}
+
+#[test]
+fn doctor_compares_an_explicit_release_offline() {
+    use serde_json::{Value, json};
+    let h = Home::new("release");
+    let (manifest, _) = h.run("manifest", 0);
+    let mut doc: Value = serde_json::from_str(&manifest).unwrap();
+    assert_eq!(
+        doc["components"]["mynas-cli"]["version"],
+        env!("CARGO_PKG_VERSION")
+    );
+    let remotes = h.0.join("local.conf");
+    fs::write(&remotes, "[nas-alice]\ntype=local\n[nas-bob]\ntype=local\n[alice-drive]\ntype=local\n[bob_drive]\ntype=local\n").unwrap();
+    let check = |doc: &Value, code| {
+        fs::write(h.0.join("release.json"), doc.to_string()).unwrap();
+        let (output, _) =
+            h.run_with_remotes("doctor --manifest release.json --json", code, &remotes);
+        serde_json::from_str::<Value>(&output).unwrap()
+    };
+    let component = |report: &Value, name: &str| {
+        report["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["component"] == name)
+            .unwrap()
+            .clone()
+    };
+    let missing_lib = i32::from(!cfg!(feature = "librclone"));
+    let report = check(&doc, missing_lib);
+    assert_eq!(component(&report, "mynas-core")["status"], "current");
+    assert_eq!(
+        component(&report, "librclone")["status"],
+        if missing_lib == 1 {
+            "missing"
+        } else {
+            "current"
+        }
+    );
+    if cfg!(target_os = "macos") {
+        let optional = component(&report, "MyNas.spoon");
+        assert_eq!(optional["status"], "missing");
+        assert_eq!(optional["required"], false);
+        assert_eq!(optional["level"], "ok");
+        let folder = h.0.join(".hammerspoon/Spoons/MyNas.spoon");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(
+            folder.join("init.lua"),
+            "version = \"9.0.0\",\nerror('must never execute')",
+        )
+        .unwrap();
+        let report = check(&doc, missing_lib);
+        assert_eq!(component(&report, "MyNas.spoon")["level"], "warning");
+    }
+    let (series, patch) = env!("CARGO_PKG_VERSION").rsplit_once('.').unwrap();
+    for name in ["mynas-cli", "mynas-core"] {
+        doc["components"][name]["version"] =
+            json!(format!("{series}.{}", patch.parse::<u32>().unwrap() + 1));
+    }
+    let report = check(&doc, missing_lib);
+    assert_eq!(component(&report, "mynas-cli")["status"], "outdated");
+    for name in ["mynas-cli", "mynas-core"] {
+        doc["components"][name]["version"] = json!("99.0.0");
+    }
+    let report = check(&doc, 1);
+    assert_eq!(component(&report, "mynas-core")["status"], "incompatible");
+    doc["arch"] = json!("other");
+    assert_eq!(component(&check(&doc, 1), "manifest")["level"], "error");
+    let (output, _) = h.run_with_remotes("doctor --json --manifest missing.json", 1, &remotes);
+    assert!(output.contains("missing manifest file"));
+    fs::write(h.0.join("bad.json"), "never-print").unwrap();
+    let (output, _) = h.run_with_remotes("doctor --manifest bad.json", 1, &remotes);
+    assert!(output.contains("invalid manifest JSON") && !output.contains("never-print"));
 }

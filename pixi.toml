@@ -3,7 +3,7 @@ authors = ["Clemens Tolboom <clemens@build2be.com>"]
 channels = ["conda-forge"]
 name = "mynas"
 platforms = ["osx-arm64", "linux-64"]
-version = "0.1.51"
+version = "0.1.52"
 
 [dependencies]
 python = "3.15.*"
@@ -20,7 +20,7 @@ GOMODCACHE = "$PIXI_PROJECT_ROOT/scratch/go/pkg/mod"
 
 [feature.librclone.tasks]
 build-librclone = "python bin/build_librclone.py"
-build = { cmd = "cargo build --release --locked --target-dir target -p mynas-cli --features librclone && mkdir -p dist && install -m 755 target/release/mynas dist/mynas", depends-on = ["build-librclone"] }
+build = { cmd = "cargo build --release --locked --target-dir target -p mynas-cli --features librclone && mkdir -p dist && install -m 755 target/release/mynas dist/mynas && dist/mynas manifest > dist/release.json", depends-on = ["build-librclone"] }
 package-macos = { cmd = "python bin/package_macos.py", depends-on = ["build-librclone"] }
 
 [feature.dev.tasks]

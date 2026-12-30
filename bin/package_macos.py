@@ -44,6 +44,7 @@ def build(folder: Path) -> None:
     binary = folder / "mynas"
     shutil.copyfile(target / "release/mynas", binary)
     binary.chmod(0o755)
+    (folder / "release.json").write_bytes(subprocess.check_output([binary, "manifest"]))
     write_notices(binary, folder / "LICENSES")
     for item in [EXAMPLE, *TEMPLATES]:
         (folder / item).parent.mkdir(parents=True, exist_ok=True)
@@ -81,6 +82,7 @@ def sample(home: Path) -> None:
 def verify(path: Path) -> None:
     expected = {
         "mynas",
+        "release.json",
         "README.md",
         "LICENSES/Go.txt",
         "LICENSES/Rust.txt",
@@ -113,6 +115,8 @@ def verify(path: Path) -> None:
             return subprocess.check_output([binary, *args], cwd=work, env=env, text=True)
 
         config = ["--config", str(settings / "mynas.conf")]
+        if run("manifest") != (binary.parent / "release.json").read_text():
+            raise ValueError("Release manifest mismatch")
         if run("--version") != f"mynas-cli {CLI}\nmynas-core {CORE}\nlibrclone pin {VERSION}\n":
             raise ValueError("Version mismatch")
         pointer = home / "Library/Application Support/mynas/preview.json"

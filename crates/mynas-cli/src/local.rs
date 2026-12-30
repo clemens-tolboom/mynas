@@ -16,8 +16,12 @@ pub fn run(command: Command, path: Option<PathBuf>) -> ExitCode {
     };
     match command {
         Command::Check => return diagnostics(doctor::check(&path), false, false),
-        Command::Doctor(json) => {
-            return diagnostics(doctor::doctor(&path, env!("CARGO_PKG_VERSION")), true, json);
+        Command::Doctor { json, manifest } => {
+            return diagnostics(
+                doctor::doctor(&path, env!("CARGO_PKG_VERSION"), manifest.as_deref()),
+                true,
+                json,
+            );
         }
         _ => {}
     }

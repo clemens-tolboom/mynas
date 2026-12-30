@@ -200,14 +200,42 @@ Remaining work
   into its `mynas.conf` with the `SCHEDULE_` prefix and verify PATH,
   the offline preview and NAS read access. Check for callers of
   `mynas-rs` before retiring it.
-- Add a release manifest to distinguish missing, outdated, incompatible
-  and optional components.
 - Make the Mac app an optional control panel. Show installation health,
   network status and backup history. Detect a missing CLI independently.
   Retire the bundled CLI once the shared installation works.
 
 **Open packaging question.** A shared CLI avoids duplicate executables.
 Whether one installer delivers the CLI and optional app together is undecided.
+
+## Release manifest
+
+`mynas-core` generates schema 1 from the release version, target OS and
+architecture, librclone pin and supported Spoon version. `mynas manifest`
+prints it without loading user configuration. The build writes
+`dist/release.json` and the macOS CLI archive includes the same file.
+The standalone binary needs no accompanying file for ordinary checks.
+
+`mynas doctor` compares the running binary with its embedded requirements.
+Pass `--manifest FILE` to compare with a different release. The file must
+match the platform, schema, component list and required flags. It cannot
+choose local paths or commands. Doctor reads local metadata only. It
+doesn't fetch updates or execute other installed copies of mynas.
+
+| Component | What doctor checks |
+| --- | --- |
+| Required CLI and core | Running package versions. The two must agree. |
+| Required librclone | Whether support was built in and the exact build pin. Use `pixi run librclone-version` for a runtime check. |
+| Optional macOS app | Short version from the packaged XML Info.plist in `~/Applications/mynas.app`, then `/Applications/mynas.app`. |
+| Optional MyNas Spoon | Version declared in `~/.hammerspoon/Spoons/MyNas.spoon/init.lua`. |
+
+In `doctor --json`, version findings carry `required`, `status`, `expected`
+and `actual` (null if absent). Exact matches are `current`. Within one
+major and minor series, a lower patch is `outdated` and a higher patch
+is `newer`. Both produce warnings. Different series and mismatched
+librclone pins are `incompatible`. A `missing` or incompatible required
+component fails the check. Optional components can be absent, and a
+version mismatch produces a warning. A missing or invalid explicit
+manifest fails the check.
 
 ## How the CLI uses librclone
 

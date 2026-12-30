@@ -25,6 +25,10 @@ fn main() -> ExitCode {
         }
     };
     match args.command {
+        Command::Manifest => {
+            println!("{:#}", mynas_core::release::manifest());
+            ExitCode::SUCCESS
+        }
         Command::Version => {
             println!("mynas-cli {}", env!("CARGO_PKG_VERSION"));
             println!("mynas-core {}", mynas_core::VERSION);

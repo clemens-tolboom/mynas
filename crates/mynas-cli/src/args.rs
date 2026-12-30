@@ -3,7 +3,8 @@ use std::path::PathBuf;
 
 pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
 
-  doctor [--json]                    Inspect this installation offline
+  manifest                           Print the embedded release manifest as JSON
+  doctor [--json] [--manifest FILE]  Inspect this installation offline
   schedule [--dry-run | --run]       Check once. Only --run starts due backups
     [--stationary | --no-stationary] [--ssid NAME] [--nas-probe-path REMOTE:PATH]
     [--device-hours N] [--cloud-hours N]
@@ -48,7 +49,11 @@ pub enum Command {
     Help,
     Version,
     Check,
-    Doctor(bool),
+    Manifest,
+    Doctor {
+        json: bool,
+        manifest: Option<PathBuf>,
+    },
     Schedule(crate::schedule::Options),
     Summary(Selection, bool),
     List,
@@ -91,13 +96,30 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--config" => config = Some(args.next().ok_or("--config requires a path")?.into()),
             "list" => break Command::List,
             "check" => break Command::Check,
+            "manifest" => break Command::Manifest,
             "doctor" => {
-                break match args.next().as_deref() {
-                    None => Command::Doctor(false),
-                    Some("--json") => Command::Doctor(true),
-                    Some("-h" | "--help") => Command::Help,
-                    Some(other) => return Err(format!("unsupported doctor argument: {other}")),
-                };
+                let mut json = false;
+                let mut manifest = None;
+                while let Some(arg) = args.next() {
+                    match arg.as_str() {
+                        "--json" if !json => json = true,
+                        "--manifest" if manifest.is_none() => {
+                            let file = args
+                                .next()
+                                .filter(|s| !s.is_empty() && !s.starts_with('-'))
+                                .ok_or("--manifest requires a path")?;
+                            manifest = Some(file.into());
+                        }
+                        "-h" | "--help" => {
+                            return Ok(Args {
+                                config,
+                                command: Command::Help,
+                            });
+                        }
+                        _ => return Err(format!("invalid doctor argument: {arg}")),
+                    }
+                }
+                break Command::Doctor { json, manifest };
             }
             "schedule" => break crate::schedule::parse(&mut args)?,
             "summary" => break summary(&mut args)?,
@@ -229,6 +251,10 @@ mod tests {
     #[test]
     fn reject_ambiguous_or_incomplete_requests() {
         for args in [
+            "doctor --manifest",
+            "doctor --manifest --json",
+            "doctor --manifest a --manifest b",
+            "doctor --json --json",
             "backup --dry-run",
             "-v backup --dry-run -v",
             "summary --json --all --list",
