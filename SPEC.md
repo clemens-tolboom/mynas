@@ -122,24 +122,17 @@ transfer so it cannot overlap a backup or another Tank copy.
 
 ## Scheduler
 
-[bin/mynas-schedule.py](bin/mynas-schedule.py) runs on Linux and macOS.
-See [Schedule device and cloud backups](README.md#schedule-device-and-cloud-backups)
-for invocation examples.
-
-Both checkout and standalone invocations read all six settings from one file.
-The default is `~/.config/mynas/schedules.env`, honoring `XDG_CONFIG_HOME`.
-`--config FILE` selects a complete replacement. A missing or incomplete
-file is an error. Explicit command-line options take priority.
-[config/dist.schedules.env](config/dist.schedules.env) is a setup template.
-Local `dev.schedules.env` and the offline fixture `test.schedules.env` require
-explicit selection. The scheduler reports the selected path before checks.
+`mynas schedule` runs once. See the [usage guide](README.md#schedule-device-and-cloud-backups).
+Core reads all five settings from `schedules.env` beside the selected
+`mynas.conf`. The default directory is `$XDG_CONFIG_HOME/mynas` or
+`~/.config/mynas`. A `--config FILE` after `schedule` replaces the schedule
+file. Flags override individual settings. No project file loads implicitly.
 
 | Setting | Distributed example | Purpose |
 | --- | --- | --- |
 | `STATIONARY` | `false` | With `false`, require Ethernet or matching Wi-Fi on the default route. With `true`, allow any network and still check NAS access. |
 | `SSID` | `Home` | Exact Wi-Fi name. If the OS hides it, the Wi-Fi check fails. |
-| `NAS_PROBE_PATH` | `nas-carol:home` | Folder the external `rclone lsd` command must be able to list. This checks read access only. Each source selects its own destination. |
-| `MYNAS` | `auto` | Search PATH, beside the script, then the project's `dist/`. An explicit relative path such as `./dist/mynas` is relative to the settings file. |
+| `NAS_PROBE_PATH` | `nas-carol:home` | Folder embedded librclone must be able to list. This checks read access only. Each source selects its own destination. |
 | `DEVICE_HOURS` | `1` | Minimum whole hours between successful completion and the next device backup. |
 | `CLOUD_HOURS` | `24` | Same interval for each cloud source. Both intervals must be positive. |
 
@@ -149,21 +142,14 @@ explicit selection. The scheduler reports the selected path before checks.
 | `--dry-run` | Preview due sources offline, skipping network, lock and NAS checks. |
 | `--run` | Require an allowed network, an available scheduler lock, no active transfer, a due source and a successful NAS probe. |
 
-The scheduler holds a separate `schedule.lock` while checking due times,
-running the command and updating timers. If the CLI returns 75 after the
-initial transfer check, the scheduler skips the run and leaves timers unchanged.
-It uses one `mynas backup --json`
-invocation with a repeated `--source ID` for each due source. A preview
-uses the same selection with `--dry-run`. The scheduler validates the returned
-source set before updating `scheduled-success-<kind>-<name>` modification
-times from each successful source's stop time, even on a nonzero exit.
-Failures and incomplete sources stay due. Missing or unreadable results,
-manual backups and previews leave these times unchanged.
-
-The scheduler stores these files under `~/.local/state/mynas/` or
-`$XDG_STATE_HOME/mynas/` when set. A source without a timestamp uses
-the older shared `scheduled-success` timestamp if present. Otherwise
-it is due immediately.
+Core holds `schedule.lock` while recomputing due times, running one
+multi-source session and recording its results. It holds `transfer.lock`
+from the NAS probe through the timer updates. Contention skips the run.
+For each successful source, core sets the modification time of
+`scheduled-success-<kind>-<name>` to that source's stop time.
+A missing timestamp makes the source due immediately. Failed sources,
+manual backups and previews leave timers unchanged. State lives under
+`$XDG_STATE_HOME/mynas` or `~/.local/state/mynas`.
 
 ## Logs and summaries
 

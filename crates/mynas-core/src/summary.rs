@@ -18,15 +18,15 @@ pub enum Selection {
     Session(String),
 }
 
-struct Row {
-    name: String,
-    start: Zoned,
-    stop: Option<Zoned>,
-    failed: bool,
+pub struct Row {
+    pub name: String,
+    pub start: Zoned,
+    pub stop: Option<Zoned>,
+    pub failed: bool,
 }
 
 impl Row {
-    fn status(&self) -> &'static str {
+    pub fn status(&self) -> &'static str {
         if self.stop.is_none() {
             "INCOMPLETE"
         } else if self.failed {
@@ -46,30 +46,15 @@ fn json_timing(start: &Zoned, stop: Option<&Zoned>) -> Value {
 }
 
 pub struct Session {
-    pub(crate) id: String,
-    pub(crate) start: Zoned,
-    pub(crate) stop: Option<Zoned>,
-    rows: Vec<Row>,
-    inferred: bool,
+    pub id: String,
+    pub start: Zoned,
+    pub stop: Option<Zoned>,
+    pub rows: Vec<Row>,
+    pub inferred: bool,
 }
 
-fn elapsed(start: &Zoned, stop: &Zoned) -> i64 {
+pub fn elapsed(start: &Zoned, stop: &Zoned) -> i64 {
     stop.timestamp().as_second() - start.timestamp().as_second()
-}
-
-fn timing(start: &Zoned, stop: Option<&Zoned>) -> String {
-    let first = start.strftime("%H:%M:%S");
-    let Some(stop) = stop else {
-        return format!("{first}  --:--:--  --:--:--");
-    };
-    let secs = elapsed(start, stop);
-    format!(
-        "{first}  {}  {:02}:{:02}:{:02}",
-        stop.strftime("%H:%M:%S"),
-        secs / 3600,
-        secs / 60 % 60,
-        secs % 60
-    )
 }
 
 impl Session {
@@ -125,52 +110,6 @@ impl Session {
                 .collect(),
         );
         session
-    }
-
-    pub fn render(&self, brief: bool) -> String {
-        let failed = self.rows.iter().filter(|row| row.failed).count();
-        let ok = self
-            .rows
-            .iter()
-            .filter(|row| row.stop.is_some() && !row.failed)
-            .count();
-        let mut counts = format!("{ok} succeeded, {failed} failed");
-        if self.stop.is_none() || ok + failed != self.rows.len() {
-            counts.push_str(", session incomplete");
-        }
-        let total = timing(&self.start, self.stop.as_ref());
-        let note = if self.inferred {
-            " (estimated grouping)"
-        } else {
-            ""
-        };
-        if brief {
-            return format!("{:<23}  {total}  {counts}{note}", self.id);
-        }
-        let width = self
-            .rows
-            .iter()
-            .map(|r| r.name.len())
-            .max()
-            .unwrap_or(0)
-            .max(6);
-        let mut lines = vec![
-            format!("Backup summary — {}  {}{note}", self.start.date(), self.id),
-            String::new(),
-            format!("{:<width$}  Start     Stop      Duration  Status", "Source"),
-        ];
-        for row in &self.rows {
-            let status = row.status();
-            lines.push(format!(
-                "{:<width$}  {}  {status}",
-                row.name,
-                timing(&row.start, row.stop.as_ref())
-            ));
-        }
-        lines.push(String::new());
-        lines.push(format!("{:<width$}  {total}", "Total"));
-        lines.push(counts);
-        lines.join("\n")
     }
 }
 
@@ -268,11 +207,7 @@ fn history(reader: &mut impl BufRead) -> io::Result<Vec<Session>> {
     Ok(sessions)
 }
 
-pub fn summarize(
-    path: &Path,
-    mode: Selection,
-    json: bool,
-) -> Result<String, Box<dyn std::error::Error>> {
+pub fn sessions(path: &Path, mode: Selection) -> Result<Vec<Session>, Box<dyn std::error::Error>> {
     if let Selection::Date(date) = &mode
         && (date.len() != 8
             || !date.bytes().all(|b| b.is_ascii_digit())
@@ -285,8 +220,6 @@ pub fn summarize(
         Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
         Err(e) => return Err(e.into()),
     };
-    let single = matches!(mode, Selection::Last | Selection::Session(_));
-    let brief = matches!(mode, Selection::List);
     match mode {
         Selection::Last => sessions = sessions.pop().into_iter().collect(),
         Selection::Session(id) => {
@@ -300,27 +233,7 @@ pub fn summarize(
         }
         _ => {}
     }
-    if json {
-        let mut items = sessions.iter().map(Session::json);
-        let value = if single {
-            items.next().unwrap_or(Value::Null)
-        } else {
-            Value::Array(items.collect())
-        };
-        return Ok(value.to_string());
-    }
-    if sessions.is_empty() {
-        return Ok("No backup sessions found.".into());
-    }
-    let mut lines = Vec::new();
-    if brief {
-        lines.push(format!(
-            "{:<23}  Start     Stop      Duration  Result",
-            "Session"
-        ));
-    }
-    lines.extend(sessions.iter().map(|s| s.render(brief)));
-    Ok(lines.join(if brief { "\n" } else { "\n\n" }))
+    Ok(sessions)
 }
 
 #[cfg(test)]
@@ -331,6 +244,6 @@ mod tests {
     fn duration_counts_elapsed_seconds_across_clock_changes() {
         let start = Zoned::strptime(STAMP, "2026-10-25T02:59:50+02:00").unwrap();
         let stop = Zoned::strptime(STAMP, "2026-10-25T02:00:10+01:00").unwrap();
-        assert_eq!(timing(&start, Some(&stop)), "02:59:50  02:00:10  00:00:20");
+        assert_eq!(elapsed(&start, &stop), 20);
     }
 }

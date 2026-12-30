@@ -1,6 +1,7 @@
 //! Real CLI exit codes in a child with private local aliases and no executable search path.
 mod cli;
 mod logging;
+mod schedule;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -20,6 +21,7 @@ fn main() -> Result<ExitCode> {
     let fixture = Fixture(root);
     fixture.exercise()?;
     logging::check(&fixture)?;
+    schedule::check(&fixture)?;
     drop(fixture);
     println!("isolated backup, history, pruning, log and failure recovery passed");
     Ok(ExitCode::SUCCESS)

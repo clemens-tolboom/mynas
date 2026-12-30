@@ -31,7 +31,7 @@ pub(crate) fn resolve_path(path: &Path) -> Result<PathBuf> {
 }
 
 /// Common inputs for the printable command and the in-process sync.
-pub struct SyncPlan<'a> {
+pub(crate) struct SyncPlan<'a> {
     pub(crate) source: &'a Source,
     pub(crate) current: String,
     pub(crate) backup_dir: String,

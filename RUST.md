@@ -181,6 +181,28 @@ its settings and a time, the library should be able to describe a sync
 without running it. Given a version listing, it should be able to identify
 what would be pruned without deleting anything.
 
+## Installation and app decisions
+
+Core owns configuration validation, source selection, diagnostics,
+schedule decisions, locks and transfers. The CLI parses arguments, observes
+the network, renders reports and sends optional Hammerspoon alerts.
+`mynas doctor` reports local findings in text or JSON. `mynas schedule`
+uses embedded librclone and runs once. Platform timers remain external.
+
+Remaining work
+
+- Align both installed CLIs with the release, remove `MYNAS` from each
+  schedule file and verify PATH and offline previews on both devices.
+  Check for callers of `mynas-rs` before retiring it.
+- Add a release manifest to distinguish missing, outdated, incompatible
+  and optional components.
+- Make the Mac app an optional control panel. Show installation health,
+  network status and backup history. Detect a missing CLI independently.
+  Retire the bundled CLI once the shared installation works.
+
+**Open packaging question.** A shared CLI avoids duplicate executables.
+Whether one installer delivers the CLI and optional app together is undecided.
+
 ## How the CLI uses librclone
 
 The [librclone C interface](https://github.com/rclone/rclone/blob/master/librclone/README.md)
@@ -188,7 +210,7 @@ is experimental. Pin the library version and use matching C declarations.
 
 ### Integration test
 
-Keep the test in `crates/mynas-core/tests/`. Create a fresh directory under
+Create a fresh directory under
 `./scratch/rust/` for each run. The test should work from an empty scratch
 directory and clean up only its own files.
 
@@ -229,7 +251,7 @@ directories under `scratch/rust/`, clears the child environment and gives
 Rust an empty executable search path. The test rclone configuration maps
 the NAS and family account to local folders. No credentials are needed.
 
-- The [core test](crates/mynas-core/tests/librclone.rs) checks the mirror,
+- The [core test](crates/mynas-core/src/librclone_tests.rs) checks the mirror,
   empty directories, template and device exclusions, the active log exclusion,
   saved file contents after replacement and deletion, and an unchanged rerun.
 - The [isolated test](crates/mynas-cli/tests/isolated/main.rs) runs the

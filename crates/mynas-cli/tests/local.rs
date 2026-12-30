@@ -71,6 +71,10 @@ impl Home {
         fs::write(file, text).unwrap();
     }
     fn run(&self, args: &str, code: i32) -> (String, String) {
+        self.run_with_remotes(args, code, Path::new("/dev/null"))
+    }
+
+    fn run_with_remotes(&self, args: &str, code: i32, remotes: &Path) -> (String, String) {
         let before = snapshot(&self.0);
         let output = Command::new(env!("CARGO_BIN_EXE_mynas"))
             .current_dir(&self.0)
@@ -78,7 +82,7 @@ impl Home {
             .env("HOME", &self.0)
             .env("XDG_CONFIG_HOME", self.0.join("settings"))
             .env("XDG_STATE_HOME", self.0.join("state"))
-            .env("RCLONE_CONFIG", "/dev/null")
+            .env("RCLONE_CONFIG", remotes)
             .env("PATH", self.0.join("empty"))
             .args(args.split_whitespace())
             .output()
@@ -385,4 +389,48 @@ fn session_history_without_config() {
     assert!(one.contains("cloud/a") && one.contains("00:00:02") && !one.contains("cloud/b"));
     h.run("summary --date 20260230", 2);
     h.run("summary --session missing", 2);
+}
+
+#[test]
+fn offline_schedule_and_doctor() {
+    let h = Home::new("schedule");
+    h.write("schedules.env", "MYNAS=secret-value\n");
+    let (report, _) = h.run("doctor --json", 1);
+    let parsed: serde_json::Value = serde_json::from_str(&report).unwrap();
+    assert_eq!(parsed["healthy"], false);
+    assert!(!report.contains("secret-value"));
+    assert!(report.contains("missing remote or type"));
+    let file = include_str!("../../../test.schedules.env");
+    h.write("dev.schedules.env", file);
+    h.run("schedule --dry-run", 2);
+    let (output, _) = h.run(
+        "schedule --config settings/mynas/dev.schedules.env --dry-run --device-hours 5",
+        0,
+    );
+    assert!(output.contains("device/mac due (interval 5h)"));
+    assert!(output.contains("cloud/alice due (interval 24h)"));
+    h.run("schedule --run --dry-run", 2);
+    h.run("schedule --dry-run --run", 2);
+    h.run("schedule --ssid Home --ssid Away", 2);
+}
+
+#[test]
+fn doctor_checks_ssh_files_without_printing_secrets() {
+    let h = Home::new("ssh");
+    let remotes = h.0.join("selected.conf");
+    fs::write(&remotes, "[nas-alice]\ntype = sftp\nkey_file = ~/key\nknown_hosts_file = ~/hosts\npass = never-print\n[nas-bob]\ntype = local\n[alice-drive]\ntype = drive\ntoken = never-print\n[bob_drive]\ntype = drive\n").unwrap();
+    fs::write(h.0.join("key"), "never-print").unwrap();
+    let (report, _) = h.run_with_remotes("doctor --json", 1, &remotes);
+    assert!(!report.contains("never-print"));
+    let parsed: serde_json::Value = serde_json::from_str(&report).unwrap();
+    assert!(
+        parsed["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["component"] == "known_hosts_file" && f["level"] == "error")
+    );
+    fs::write(h.0.join("hosts"), "never-print").unwrap();
+    let (output, _) = h.run_with_remotes("doctor", 0, &remotes);
+    assert!(!output.contains("never-print"));
 }

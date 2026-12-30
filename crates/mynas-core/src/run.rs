@@ -27,7 +27,7 @@ impl fmt::Display for TransferBusy {
 
 impl std::error::Error for TransferBusy {}
 
-fn open_state_file(path: &Path) -> Result<File> {
+pub(crate) fn open_state_file(path: &Path) -> Result<File> {
     let mut dirs = DirBuilder::new();
     let mut options = File::options();
     #[cfg(unix)]
@@ -40,11 +40,15 @@ fn open_state_file(path: &Path) -> Result<File> {
     Ok(options.create(true).append(true).open(path)?)
 }
 
-pub(crate) fn transfer_lock() -> Result<File> {
+pub(crate) struct TransferGuard {
+    _file: File,
+}
+
+pub(crate) fn transfer_lock() -> Result<TransferGuard> {
     let path = state_dir()?.join("transfer.lock");
     let file = open_state_file(&path)?;
     match file.try_lock() {
-        Ok(()) => Ok(file),
+        Ok(()) => Ok(TransferGuard { _file: file }),
         Err(TryLockError::WouldBlock) => Err(TransferBusy(path).into()),
         Err(TryLockError::Error(err)) => Err(err.into()),
     }
@@ -114,13 +118,29 @@ impl Rclone {
         &mut self,
         cfg: &Config,
         action: Action<'_>,
-        selected: Option<&str>,
     ) -> Result<(Vec<Report>, Option<Session>)> {
         // One lock covers every selected source, including retention and logging.
         let _transfer = match action {
             Action::Sync => Some(transfer_lock()?),
             Action::List | Action::Search(_) => None,
         };
+        self.execute(cfg, action)
+    }
+
+    pub(crate) fn scheduled_sync(
+        &mut self,
+        cfg: &Config,
+        _guard: &TransferGuard,
+    ) -> Result<(Vec<Report>, Session)> {
+        let (reports, session) = self.execute(cfg, Action::Sync)?;
+        Ok((reports, session.ok_or("missing sync session")?))
+    }
+
+    fn execute(
+        &mut self,
+        cfg: &Config,
+        action: Action<'_>,
+    ) -> Result<(Vec<Report>, Option<Session>)> {
         let log = cfg.log_enabled.then(Log::open).transpose()?;
         let level = match cfg.log_verbosity {
             0 => "NOTICE",
@@ -131,12 +151,12 @@ impl Rclone {
         // Set the effective level once, before any source or history operations.
         self.rpc("options/set", &json!({"main": {"LogLevel": level}}))?;
         let Some(log) = log else {
-            return self.run_sources(cfg, action, selected, None);
+            return self.run_sources(cfg, action, None);
         };
         // The native handler duplicates this descriptor synchronously. Always
         // detach it, even when writing a source's outcome failed.
         self.rpc("mynas/log", &json!({"fd": log.file.as_raw_fd()}))?;
-        let reports = self.run_sources(cfg, action, selected, Some(log));
+        let reports = self.run_sources(cfg, action, Some(log));
         self.rpc("mynas/log", &json!({}))?;
         reports
     }
@@ -145,14 +165,9 @@ impl Rclone {
         &mut self,
         cfg: &Config,
         action: Action<'_>,
-        selected: Option<&str>,
         mut log: Option<Log>,
     ) -> Result<(Vec<Report>, Option<Session>)> {
         let mut reports = Vec::new();
-        let names: Vec<_> = match selected {
-            Some(name) => vec![name],
-            None => cfg.sources.iter().map(String::as_str).collect(),
-        };
         let verb = action.name();
         let mut session = matches!(action, Action::Sync).then(Session::begin);
         let tag = session
@@ -162,7 +177,7 @@ impl Rclone {
         if let Some(s) = &session {
             Log::at(&mut log, &s.start, format_args!("{tag}begin"))?;
         }
-        for name in names {
+        for name in cfg.source_ids() {
             let start = Zoned::now();
             if let Some(s) = &mut session {
                 s.start_source(name, &start);
@@ -196,7 +211,7 @@ impl Rclone {
                 )?,
             }
             reports.push(Report {
-                name: name.into(),
+                name: name.clone(),
                 result,
             });
         }

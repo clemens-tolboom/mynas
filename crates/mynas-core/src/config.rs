@@ -59,15 +59,62 @@ pub fn default_path() -> Result<PathBuf> {
     Ok(dir.join("mynas/mynas.conf"))
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Config {
-    pub directory: PathBuf,
-    pub sources: Vec<String>,
-    pub nas_home: String,
-    pub nas_prune_count: Option<u64>,
-    pub nas_prune_age_days: Option<u64>,
-    pub log_enabled: bool,
-    pub log_verbosity: u8,
+    pub(crate) directory: PathBuf,
+    pub(crate) sources: Vec<String>,
+    pub(crate) nas_home: String,
+    pub(crate) nas_prune_count: Option<u64>,
+    pub(crate) nas_prune_age_days: Option<u64>,
+    pub(crate) log_enabled: bool,
+    pub(crate) log_verbosity: u8,
+}
+
+impl Config {
+    pub fn read(path: &Path) -> Result<Self> {
+        Settings::read(path)?.validate()
+    }
+
+    pub fn source_ids(&self) -> &[String] {
+        &self.sources
+    }
+
+    pub fn verbosity(&self) -> u8 {
+        self.log_verbosity
+    }
+
+    pub fn with_verbosity(mut self, level: u8) -> Result<Self> {
+        if level > 2 {
+            return Err(Invalid("verbosity must be 0, 1 or 2".into()));
+        }
+        self.log_verbosity = level;
+        Ok(self)
+    }
+
+    /// Reject the whole request before any I/O. Preserve configured order.
+    pub fn select(&self, ids: &[String]) -> Result<Self> {
+        if ids.is_empty() {
+            return Err(Invalid("empty source selection".into()));
+        }
+        let mut requested = HashSet::new();
+        for id in ids {
+            if !self.sources.contains(id) {
+                return Err(Invalid(format!("'{id}' is not listed in SOURCES")));
+            }
+            if !requested.insert(id) {
+                return Err(Invalid(format!("duplicate source: {id}")));
+            }
+        }
+        let mut selected = self.clone();
+        selected.sources.retain(|id| requested.contains(id));
+        Ok(selected)
+    }
+
+    pub fn preview(&self, id: &str) -> Result<Vec<String>> {
+        let log = self.log_enabled.then(crate::plan::log_path).transpose()?;
+        self.source(id)?
+            .sync_plan(self.log_verbosity, log.as_deref())
+    }
 }
 
 /// Separate syntax from validation so 'check' can warn about omitted settings first.
@@ -157,6 +204,19 @@ impl Settings {
 
     pub fn validate(&self) -> Result<Config> {
         self.require(&REQUIRED)?;
+        for key in self.values.keys() {
+            if !matches!(
+                key.as_str(),
+                "NAS_HOME"
+                    | "SOURCES"
+                    | "NAS_PRUNE_COUNT"
+                    | "NAS_PRUNE_AGE"
+                    | "LOG_ENABLED"
+                    | "LOG_VERBOSITY"
+            ) {
+                return Err(Invalid(format!("unknown setting: {key}")));
+            }
+        }
         let home = &self.values["NAS_HOME"];
         if home.contains([':', '\\']) || home.split('/').any(|s| s == "..") {
             return Err(Invalid("invalid NAS_HOME".into()));
@@ -270,6 +330,24 @@ mod tests {
         assert_eq!((cfg.nas_prune_count, cfg.nas_prune_age_days), (None, None));
         assert!(!cfg.log_enabled);
         assert_eq!(cfg.log_verbosity, 0);
+    }
+
+    #[test]
+    fn selection_is_atomic_and_ordered() {
+        let cfg = settings("").validate().unwrap();
+        let cloud = String::from("cloud/alice");
+        let device = String::from("device/mac-2");
+        assert!(cfg.select(&[]).is_err());
+        assert!(
+            cfg.select(&[cloud.clone(), "device/unknown".into()])
+                .is_err()
+        );
+        assert!(cfg.select(&[device.clone(), device.clone()]).is_err());
+        assert_eq!(
+            cfg.select(&[device, cloud]).unwrap().source_ids(),
+            cfg.source_ids()
+        );
+        assert!(settings("NAS_PRUNE_COUNTT=0").validate().is_err());
     }
 
     #[test]

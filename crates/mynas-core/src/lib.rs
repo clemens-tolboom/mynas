@@ -16,8 +16,10 @@ pub mod run;
 pub use rclone::{Error, Rclone};
 
 pub mod config;
+pub mod doctor;
 pub mod plan;
 pub mod retention;
+pub mod schedule;
 pub mod sources;
 pub mod summary;
 
@@ -26,3 +28,6 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Upstream release selected for the native build.
 pub const LIBRCLONE_PIN: &str = include_str!("../librclone.version").trim_ascii();
+
+#[cfg(all(test, feature = "librclone"))]
+mod librclone_tests;

@@ -67,8 +67,16 @@ impl Rclone {
         Ok(session)
     }
 
+    pub fn version(&mut self) -> Result<String, Box<dyn std::error::Error>> {
+        let info = self.rpc("core/version", &serde_json::json!({}))?;
+        Ok(info["version"]
+            .as_str()
+            .ok_or("core/version returned no version string")?
+            .to_owned())
+    }
+
     /// Call a synchronous rclone method with JSON parameters.
-    pub fn rpc(&mut self, method: &str, params: &Value) -> Result<Value, Error> {
+    pub(crate) fn rpc(&mut self, method: &str, params: &Value) -> Result<Value, Error> {
         let name = CString::new(method).map_err(|_| Error::InvalidMethod)?;
         // JSON escapes embedded NULs, including those in object keys.
         let input = CString::new(params.to_string()).expect("JSON contains no literal NUL");

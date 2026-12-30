@@ -16,7 +16,17 @@ pub fn run(
         Backup::Search(path) => Action::Search(path),
     };
     let mut rc = Rclone::initialize()?;
-    let (reports, session) = rc.run(cfg, action, None)?;
+    let (reports, session) = rc.run(cfg, action)?;
+    render(cfg, command, json, reports, session)
+}
+
+pub fn render(
+    cfg: &Config,
+    command: Backup,
+    json: bool,
+    reports: Vec<mynas_core::run::Report>,
+    session: Option<mynas_core::summary::Session>,
+) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let multiple = reports.len() > 1;
     let mut failed = Vec::new();
     let mut code = 0;
@@ -36,7 +46,7 @@ pub fn run(
                 backup_dir,
                 pruned,
             }) => {
-                if cfg.log_verbosity >= 2 {
+                if cfg.verbosity() >= 2 {
                     println!("ok: {origin} -> {current}");
                     println!("version directory -> {backup_dir}");
                 }
@@ -65,13 +75,13 @@ pub fn run(
                 continue;
             }
         }
-        if cfg.log_verbosity >= 2 {
+        if cfg.verbosity() >= 2 {
             eprintln!("{name}: {command} finished");
         }
     }
     if !failed.is_empty() {
         eprintln!("failed sources: {}", failed.join(", "));
-    } else if let Action::Search(path) = action
+    } else if let Backup::Search(path) = command
         && !found
     {
         println!("not found: {}", path.display());
@@ -81,7 +91,7 @@ pub fn run(
         if json {
             println!("{}", session.json());
         } else {
-            println!("{}", session.render(false));
+            println!("{}", crate::summary::render(&session, false));
         }
     }
     Ok(ExitCode::from(code))

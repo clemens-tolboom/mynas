@@ -3,6 +3,11 @@ use std::path::PathBuf;
 
 pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
 
+  doctor [--json]                    Inspect this installation offline
+  schedule [--dry-run | --run]       Check once. Only --run starts due backups
+    [--config FILE]                Default: schedules.env beside mynas.conf
+    [--stationary | --no-stationary] [--ssid NAME] [--nas-probe-path REMOTE:PATH]
+    [--device-hours N] [--cloud-hours N]
   check                              Validate settings and excludes, and show inactive sources
   list                               Show configured and inactive sources
   summary [--json] [--list | --all | --date YYYYMMDD | --session ID]
@@ -44,6 +49,8 @@ pub enum Command {
     Help,
     Version,
     Check,
+    Doctor(bool),
+    Schedule(crate::schedule::Options),
     Summary(Selection, bool),
     List,
     Preview {
@@ -85,6 +92,15 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--config" => config = Some(args.next().ok_or("--config requires a path")?.into()),
             "list" => break Command::List,
             "check" => break Command::Check,
+            "doctor" => {
+                break match args.next().as_deref() {
+                    None => Command::Doctor(false),
+                    Some("--json") => Command::Doctor(true),
+                    Some("-h" | "--help") => Command::Help,
+                    Some(other) => return Err(format!("unsupported doctor argument: {other}")),
+                };
+            }
+            "schedule" => break crate::schedule::parse(&mut args)?,
             "summary" => break summary(&mut args)?,
             "backup" => break backup(&mut args, verbosity)?,
             _ => {

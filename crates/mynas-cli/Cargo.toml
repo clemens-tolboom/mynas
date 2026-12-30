@@ -1,6 +1,6 @@
 [package]
 name = "mynas-cli"
-version = "0.1.47"
+version = "0.1.48"
 edition.workspace = true
 
 [[bin]]
@@ -8,6 +8,8 @@ name = "mynas"
 path = "src/main.rs"
 
 [dependencies]
+serde_json.workspace = true
+jiff = { version = "0.2", default-features = false, features = ["std"] }
 mynas-core = { path = "../mynas-core" }
 
 [features]
@@ -16,9 +18,6 @@ librclone = ["mynas-core/librclone"]
 [[example]]
 name = "librclone_version"
 required-features = ["librclone"]
-
-[dev-dependencies]
-serde_json.workspace = true
 
 [[test]]
 name = "isolated"

@@ -1,34 +1,40 @@
 use crate::args::Command;
-use mynas_core::config::{Config, ConfigError, Settings, default_path};
-use mynas_core::plan::log_path;
+use mynas_core::config::{Config, ConfigError, default_path};
+use mynas_core::doctor::{self, Level};
 use mynas_core::sources::Discovery;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 pub fn run(command: Command, path: Option<PathBuf>) -> ExitCode {
-    let checking = matches!(command, Command::Check);
     let path = match path.map_or_else(default_path, Ok) {
-        Ok(path) => path,
-        Err(e) => return bad_config(None, e, checking),
-    };
-    let settings = match Settings::read(&path) {
-        Ok(s) => s,
-        Err(e) => return bad_config(Some(&path), e, checking),
-    };
-    if checking {
-        let missing = settings.missing_optional();
-        if !missing.is_empty() {
-            println!("warning missing optional settings: {}", missing.join(", "));
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(2);
         }
+    };
+    match command {
+        Command::Check => return diagnostics(doctor::check(&path), false, false),
+        Command::Doctor(json) => {
+            return diagnostics(doctor::doctor(&path, env!("CARGO_PKG_VERSION")), true, json);
+        }
+        _ => {}
     }
-    let mut cfg = match settings.validate() {
+    let cfg = match Config::read(&path) {
         Ok(cfg) => cfg,
-        Err(e) => return bad_config(Some(&path), e, checking),
+        Err(ConfigError::Io(_, ref e)) if e.kind() == io::ErrorKind::NotFound => {
+            eprintln!("config not found: {}", path.display());
+            return ExitCode::from(2);
+        }
+        Err(e) => {
+            eprintln!("bad config: {e}");
+            return ExitCode::from(2);
+        }
     };
     let (sources, verbosity, action, json) = match command {
         Command::List => return list(&cfg),
-        Command::Check => return check(&cfg, &path),
+        Command::Schedule(opts) => return crate::schedule::run(&cfg, &path, opts),
         Command::Preview { sources, verbosity } => (sources, verbosity, None, false),
         Command::Run {
             json,
@@ -38,31 +44,32 @@ pub fn run(command: Command, path: Option<PathBuf>) -> ExitCode {
         } => (sources, verbosity, Some(action), json),
         _ => unreachable!("help and version are handled before loading the config"),
     };
-    // Validate the entire selection before opening a log or starting a transfer.
-    for (index, id) in sources.iter().enumerate() {
-        if !cfg.sources.contains(id) {
-            eprintln!("'{id}' is not listed in SOURCES");
+    let selected = if sources.is_empty() {
+        Ok(cfg)
+    } else {
+        cfg.select(&sources)
+    };
+    let cfg = match selected.and_then(|cfg| {
+        if verbosity > 0 {
+            cfg.with_verbosity(verbosity)
+        } else {
+            Ok(cfg)
+        }
+    }) {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            eprintln!("{e}");
             return ExitCode::from(2);
         }
-        if sources[..index].contains(id) {
-            eprintln!("duplicate --source: {id}");
-            return ExitCode::from(2);
-        }
-    }
-    if !sources.is_empty() {
-        cfg.sources.retain(|id| sources.contains(id));
-    }
-    if verbosity > 0 {
-        cfg.log_verbosity = verbosity;
-    }
+    };
     let Some(action) = action else {
         return preview(&cfg);
     };
-    if cfg.log_verbosity > 0 {
+    if cfg.verbosity() > 0 {
         let selection = if sources.is_empty() {
             "all configured sources".to_owned()
         } else {
-            cfg.sources.join(", ")
+            cfg.source_ids().join(", ")
         };
         eprintln!("{action} for {selection}");
     }
@@ -88,24 +95,36 @@ pub fn run(command: Command, path: Option<PathBuf>) -> ExitCode {
     }
 }
 
-fn bad_config(path: Option<&Path>, error: ConfigError, checking: bool) -> ExitCode {
-    let missing =
-        matches!(&error, ConfigError::Io(_, cause) if cause.kind() == io::ErrorKind::NotFound);
-    let path = path.unwrap_or(Path::new("mynas.conf")).display();
-    if checking {
-        if missing {
-            println!("missing {path}");
-        } else {
-            println!("invalid {path}: {error}");
-        }
-        ExitCode::FAILURE
+fn diagnostics(report: doctor::Report, full: bool, json: bool) -> ExitCode {
+    if json {
+        println!("{}", report.json());
     } else {
-        if missing {
-            eprintln!("config not found: {path}");
-        } else {
-            eprintln!("bad config: {error}");
+        let mut separated = false;
+        for f in &report.findings {
+            let (subject, detail) = (&f.subject, &f.detail);
+            if full {
+                println!("{:7} {:13} {subject} {detail}", f.level.name(), f.component);
+                continue;
+            }
+            if !separated && matches!(f.component, "inactive" | "incomplete") {
+                println!();
+                separated = true;
+            }
+            match (f.component, f.level) {
+                ("config", Level::Error) if detail == "missing" => println!("missing {subject}"),
+                (_, Level::Error) => println!("invalid {subject}: {detail}"),
+                ("log", _) => println!("log     {subject} ({detail})"),
+                ("inactive", _) => println!("warn    {subject} (inactive)"),
+                (_, Level::Warning) => println!("warning {subject}: {detail}"),
+                ("source", _) => println!("ok      {subject} {detail}"),
+                _ => println!("ok      {subject}"),
+            }
         }
-        ExitCode::from(2)
+    }
+    if report.healthy() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     }
 }
 
@@ -118,7 +137,7 @@ fn list(cfg: &Config) -> ExitCode {
         }
     };
     println!("Backups");
-    for id in &cfg.sources {
+    for id in cfg.source_ids() {
         println!("  {id}");
     }
     print_unlisted(discovered, "  ");
@@ -134,67 +153,10 @@ fn print_unlisted(discovered: Discovery, inactive_prefix: &str) {
     }
 }
 
-fn check(cfg: &Config, path: &Path) -> ExitCode {
-    println!("ok      {}", path.display());
-    let mut status = ExitCode::SUCCESS;
-    if cfg.log_enabled {
-        match log_path() {
-            Ok(log) => println!(
-                "log     {} (verbosity={})",
-                log.display(),
-                cfg.log_verbosity
-            ),
-            Err(error) => {
-                println!("invalid log path: {error}");
-                status = ExitCode::FAILURE;
-            }
-        }
-    }
-    for id in &cfg.sources {
-        match cfg.source(id).and_then(|s| {
-            s.check_inputs()?;
-            Ok(s)
-        }) {
-            Ok(s) => {
-                println!(
-                    "ok      {id} ({}): {} -> {}",
-                    s.owner, s.origin, s.destination
-                );
-                let folder = cfg.directory.join(id);
-                for exclude in &s.excludes {
-                    if let Ok(file) = exclude.strip_prefix(&folder) {
-                        println!("ok      .../{}", file.display());
-                    } else {
-                        let relative = exclude.strip_prefix(&cfg.directory).unwrap_or(exclude);
-                        println!("ok      {}", relative.display());
-                    }
-                }
-            }
-            Err(error) => {
-                println!("invalid {id}: {error}");
-                status = ExitCode::FAILURE;
-            }
-        }
-    }
-    match cfg.discover() {
-        Ok(found) => {
-            if !found.inactive.is_empty() || !found.incomplete.is_empty() {
-                println!();
-                print_unlisted(found, "warn    ");
-            }
-        }
-        Err(e) => {
-            eprintln!("cannot list sources: {e}");
-            status = ExitCode::FAILURE;
-        }
-    }
-    status
-}
-
-fn preview(cfg: &Config) -> ExitCode {
+pub fn preview(cfg: &Config) -> ExitCode {
     let mut failures = Vec::new();
-    for id in &cfg.sources {
-        match plan(cfg, id) {
+    for id in cfg.source_ids() {
+        match cfg.preview(id) {
             Ok(args) => println!(
                 "{}",
                 args.iter()
@@ -213,12 +175,6 @@ fn preview(cfg: &Config) -> ExitCode {
     }
     eprintln!("failed sources: {}", failures.join(", "));
     ExitCode::from(2)
-}
-
-fn plan(cfg: &Config, id: &str) -> Result<Vec<String>, ConfigError> {
-    let source = cfg.source(id)?;
-    let log = cfg.log_enabled.then(log_path).transpose()?;
-    source.sync_plan(cfg.log_verbosity, log.as_deref())
 }
 
 // Display arguments like Python's shlex.join. No shell is invoked.

@@ -5,6 +5,7 @@ You can check and preview an existing setup without a separate rclone install.
 
 ```sh
 ./mynas --help
+./mynas doctor
 ./mynas check
 ./mynas backup --dry-run --all
 ./mynas summary --list
@@ -39,5 +40,15 @@ EXCLUDE_TEMPLATE=macos
 
 Configure your own rclone remote before transferring data. Review retention
 settings first. A real sync can replace files and prune old versions.
+
+## Optional scheduling
+
+Copy `config/dist.schedules.env` beside `mynas.conf` as `schedules.env`.
+Set the Wi-Fi name and NAS probe path. Leave `STATIONARY=false` on laptops.
+If you have a schedule file already, remove its `MYNAS=` line.
+
+Use `./mynas schedule --dry-run` for an offline preview and
+`./mynas schedule` to check NAS access. Only `./mynas schedule --run`
+starts due backups. Each invocation exits after one pass.
 
 See `LICENSES/` for third-party notices.

@@ -1,5 +1,5 @@
-use mynas_core::sources::{Origin, Source};
-use mynas_core::{Error, Rclone};
+use crate::sources::{Origin, Source};
+use crate::{Error, Rclone};
 use serde_json::json;
 use std::os::fd::AsRawFd;
 use std::path::Path;
@@ -37,7 +37,7 @@ fn local_rpc() -> Result<(), Box<dyn std::error::Error>> {
         fs::create_dir(dir.join("source"))?;
         fs::write(dir.join("source").join(FILE), "local test")?;
         Command::new(env::current_exe()?)
-            .args(["--exact", "local_rpc", "--nocapture"])
+            .args(["--exact", "librclone_tests::local_rpc", "--nocapture"])
             .current_dir(&dir)
             .env_clear()
             .env("MYNAS_RPC_CHILD", name)
@@ -50,6 +50,10 @@ fn local_rpc() -> Result<(), Box<dyn std::error::Error>> {
     let result = run();
     fs::remove_dir_all(&dir)?;
     let output = result?;
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+        "{output:?}"
+    );
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         !stderr.contains("test-token-value"),
@@ -66,7 +70,7 @@ fn local_rpc() -> Result<(), Box<dyn std::error::Error>> {
 fn exercise_rpc() -> Result<(), Box<dyn std::error::Error>> {
     let mut rclone = Rclone::initialize()?;
     let info = rclone.rpc("core/version", &json!({}))?;
-    assert_eq!(info["version"], mynas_core::LIBRCLONE_PIN);
+    assert_eq!(info["version"], crate::LIBRCLONE_PIN);
     let paths = rclone.rpc("config/paths", &json!({}))?;
     assert_eq!(paths["config"], env::var("RCLONE_CONFIG")?);
 
@@ -104,6 +108,7 @@ fn exercise_rpc() -> Result<(), Box<dyn std::error::Error>> {
 
 fn exercise_mirror(rclone: &mut Rclone) -> Result<(), Box<dyn std::error::Error>> {
     let root = env::current_dir()?;
+    let _guard = crate::run::transfer_lock()?;
     let input = root.join("source");
     let destination = root.join("local storage");
     let log = input.join("logs/mynas.log");
@@ -122,7 +127,7 @@ fn exercise_mirror(rclone: &mut Rclone) -> Result<(), Box<dyn std::error::Error>
     fs::write(input.join("private.txt"), "device")?;
     fs::write(input.join("deleted.txt"), "recover me")?;
 
-    rclone.sync(&source.prepare_sync(Some(&log))?)?;
+    rclone.sync_locked(&source.prepare_sync(Some(&log))?)?;
     let current = destination.join("current");
     assert_eq!(fs::read_to_string(current.join(FILE))?, "local test");
     assert!(current.join("empty").is_dir());
@@ -136,7 +141,7 @@ fn exercise_mirror(rclone: &mut Rclone) -> Result<(), Box<dyn std::error::Error>
 
     fs::write(input.join(FILE), "updated file with a different size")?;
     fs::remove_file(input.join("deleted.txt"))?;
-    rclone.sync(&source.prepare_sync(Some(&log))?)?;
+    rclone.sync_locked(&source.prepare_sync(Some(&log))?)?;
     assert_eq!(
         fs::read_to_string(current.join(FILE))?,
         "updated file with a different size"
@@ -155,7 +160,7 @@ fn exercise_mirror(rclone: &mut Rclone) -> Result<(), Box<dyn std::error::Error>
     assert!(rclone.search(&source, Path::new("../secret")).is_err());
     assert!(rclone.search(&source, Path::new("absent"))?.is_empty());
 
-    rclone.sync(&source.prepare_sync(Some(&log))?)?;
+    rclone.sync_locked(&source.prepare_sync(Some(&log))?)?;
     assert_eq!(rclone.list_versions(&source)?, stamps);
     assert_eq!(fs::read_to_string(old.join(FILE))?, "local test");
     Ok(())

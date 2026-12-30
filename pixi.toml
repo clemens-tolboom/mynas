@@ -3,7 +3,7 @@ authors = ["Clemens Tolboom <clemens@build2be.com>"]
 channels = ["conda-forge"]
 name = "mynas"
 platforms = ["osx-arm64", "linux-64"]
-version = "0.1.47"
+version = "0.1.48"
 
 [dependencies]
 python = "3.15.*"
@@ -30,7 +30,7 @@ librclone-version = { cmd = "cargo run --quiet --locked -p mynas-cli --features 
 lint = "ruff check bin && cargo clippy --workspace --all-targets --all-features --locked"
 format = "cargo fmt --all"
 test = { cmd = "cargo test --locked --workspace --all-features", env = { RCLONE_CONFIG = "/dev/null" } }
-check-isolated = { cmd = "cargo test --locked --workspace --features librclone --test librclone --test isolated", env = { RCLONE_CONFIG = "/dev/null" } }
+check-isolated = { cmd = "cargo test --locked --workspace --features librclone --lib --test isolated", env = { RCLONE_CONFIG = "/dev/null" } }
 check-rust = { cmd = "cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features --locked && cargo test --workspace --all-features --locked", env = { RCLONE_CONFIG = "/dev/null" } }
 check = { cmd = "ruff check bin && ruff format --check bin", depends-on = ["check-rust"] }
 

@@ -1,6 +1,6 @@
 [package]
 name = "mynas-core"
-version = "0.1.47"
+version = "0.1.48"
 edition.workspace = true
 
 [features]
@@ -9,7 +9,3 @@ librclone = []
 [dependencies]
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 serde_json = { workspace = true }
-
-[[test]]
-name = "librclone"
-required-features = ["librclone"]

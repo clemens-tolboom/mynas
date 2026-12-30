@@ -2,6 +2,8 @@ mod args;
 #[cfg(feature = "librclone")]
 mod live;
 mod local;
+mod schedule;
+mod summary;
 
 use args::{Command, HELP};
 use std::process::ExitCode;
@@ -32,7 +34,7 @@ fn main() -> ExitCode {
         Command::Summary(mode, json) => {
             let result = mynas_core::plan::log_path()
                 .map_err(Into::into)
-                .and_then(|path| mynas_core::summary::summarize(&path, mode, json));
+                .and_then(|path| summary::summarize(&path, mode, json));
             match result {
                 Ok(text) => {
                     println!("{text}");

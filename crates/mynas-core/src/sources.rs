@@ -54,7 +54,7 @@ impl Config {
     }
 
     /// Check membership before constructing a path from a CLI argument.
-    pub fn source(&self, name: &str) -> Result<Source> {
+    pub(crate) fn source(&self, name: &str) -> Result<Source> {
         if !valid_id(name) || !self.sources.iter().any(|s| s == name) {
             return Err(Invalid(format!("'{name}' is not listed in SOURCES")));
         }
@@ -123,7 +123,7 @@ impl Config {
     }
 }
 
-fn valid_remote_name(name: &str) -> bool {
+pub(crate) fn valid_remote_name(name: &str) -> bool {
     name.bytes()
         .next()
         .is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_')
@@ -174,7 +174,7 @@ impl std::fmt::Display for Origin {
 }
 
 #[derive(Debug)]
-pub struct Source {
+pub(crate) struct Source {
     pub owner: String,
     pub origin: Origin,
     pub destination: String,

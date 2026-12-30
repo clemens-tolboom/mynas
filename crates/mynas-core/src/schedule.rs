@@ -1,0 +1,363 @@
+//! One-shot scheduling. Platforms supply network observations and user notifications.
+use crate::config::{Config, ConfigError, ConfigError::Invalid, Settings};
+use crate::plan::state_dir;
+use crate::sources::valid_remote_name;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+use std::{fs, io};
+
+#[derive(Debug)]
+pub struct Schedule {
+    stationary: bool,
+    ssid: String,
+    probe: String,
+    device_hours: u32,
+    cloud_hours: u32,
+}
+
+#[derive(Debug, Default)]
+pub struct Overrides {
+    pub stationary: Option<bool>,
+    pub ssid: Option<String>,
+    pub probe: Option<String>,
+    pub device_hours: Option<u32>,
+    pub cloud_hours: Option<u32>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Network {
+    Ethernet,
+    Wifi(String),
+    Unknown,
+}
+
+#[derive(Debug)]
+pub struct Due {
+    pub id: String,
+    pub hours: u32,
+    pub remaining: Duration,
+    stamp: PathBuf,
+}
+
+impl Due {
+    pub fn ready(&self) -> bool {
+        self.remaining.is_zero()
+    }
+    pub fn stamp(&self) -> &Path {
+        &self.stamp
+    }
+}
+
+impl Schedule {
+    pub fn read(path: &Path) -> Result<Self, ConfigError> {
+        let text = fs::read_to_string(path).map_err(|e| ConfigError::Io(path.into(), e))?;
+        Self::parse(path, &text)
+    }
+
+    fn parse(path: &Path, text: &str) -> Result<Self, ConfigError> {
+        const KEYS: [&str; 5] = [
+            "STATIONARY",
+            "SSID",
+            "NAS_PROBE_PATH",
+            "DEVICE_HOURS",
+            "CLOUD_HOURS",
+        ];
+        let settings = Settings::parse(path, text)
+            .map_err(|_| Invalid("invalid or duplicate schedule setting".into()))?;
+        settings.require(&KEYS)?;
+        if settings.values.contains_key("MYNAS") {
+            return Err(Invalid(
+                "remove MYNAS from schedules.env. Scheduling runs inside mynas".into(),
+            ));
+        }
+        if settings
+            .values
+            .keys()
+            .any(|key| !KEYS.contains(&key.as_str()))
+        {
+            return Err(Invalid("unknown schedule setting".into()));
+        }
+        let value = |key: &str| -> Result<String, ConfigError> {
+            let v = &settings.values[key];
+            let v = if v.starts_with(['"', '\'']) {
+                let quote = v.as_bytes()[0] as char;
+                v[1..]
+                    .strip_suffix(quote)
+                    .ok_or_else(|| Invalid(format!("unmatched quote in {key}")))?
+            } else {
+                v
+            };
+            Ok(v.to_owned())
+        };
+        let hours = |key: &str| {
+            value(key)?
+                .parse::<u32>()
+                .map_err(|_| Invalid(format!("invalid {key}")))
+        };
+        let result = Self {
+            stationary: value("STATIONARY")?
+                .to_ascii_lowercase()
+                .parse()
+                .map_err(|_| Invalid("STATIONARY must be true or false".into()))?,
+            ssid: value("SSID")?,
+            probe: value("NAS_PROBE_PATH")?,
+            device_hours: hours("DEVICE_HOURS")?,
+            cloud_hours: hours("CLOUD_HOURS")?,
+        };
+        result.validate()?;
+        Ok(result)
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        if self.device_hours == 0 || self.cloud_hours == 0 {
+            return Err(Invalid("intervals must be positive hours".into()));
+        }
+        if self.ssid.trim().is_empty() || self.ssid == "<redacted>" {
+            return Err(Invalid("invalid SSID".into()));
+        }
+        if !self.probe.split_once(':').is_some_and(|(remote, path)| {
+            valid_remote_name(remote)
+                && !path.contains([':', '\\'])
+                && !path.split('/').any(|p| p == "..")
+        }) {
+            return Err(Invalid(
+                "NAS_PROBE_PATH must be a named remote and path".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn with_overrides(mut self, opts: Overrides) -> Result<Self, ConfigError> {
+        self.stationary = opts.stationary.unwrap_or(self.stationary);
+        self.ssid = opts.ssid.unwrap_or(self.ssid);
+        self.probe = opts.probe.unwrap_or(self.probe);
+        self.device_hours = opts.device_hours.unwrap_or(self.device_hours);
+        self.cloud_hours = opts.cloud_hours.unwrap_or(self.cloud_hours);
+        self.validate()?;
+        Ok(self)
+    }
+    pub fn probe_path(&self) -> &str {
+        &self.probe
+    }
+    pub(crate) fn probe_remote(&self) -> &str {
+        self.probe.split_once(':').unwrap().0
+    }
+    pub fn stationary(&self) -> bool {
+        self.stationary
+    }
+    pub fn ssid(&self) -> &str {
+        &self.ssid
+    }
+
+    pub fn allows(&self, network: &Network) -> bool {
+        self.stationary
+            || matches!(network, Network::Ethernet)
+            || matches!(network, Network::Wifi(name) if name == &self.ssid)
+    }
+
+    pub fn plan(&self, cfg: &Config, now: SystemTime) -> Result<Vec<Due>, ConfigError> {
+        let state = state_dir()?;
+        cfg.source_ids()
+            .iter()
+            .map(|id| {
+                let hours = if id.starts_with("device/") {
+                    self.device_hours
+                } else {
+                    self.cloud_hours
+                };
+                let stamp = state.join(format!("scheduled-success-{}", id.replace('/', "-")));
+                let remaining = match fs::symlink_metadata(&stamp) {
+                    Ok(m) if m.is_file() => {
+                        let last = m
+                            .modified()
+                            .map_err(|e| ConfigError::Io(stamp.clone(), e))?;
+                        let next = last
+                            .checked_add(Duration::from_secs(u64::from(hours) * 3600))
+                            .ok_or_else(|| Invalid("interval out of range".into()))?;
+                        next.duration_since(now).unwrap_or_default()
+                    }
+                    Ok(_) => {
+                        return Err(Invalid(format!(
+                            "invalid success stamp {}",
+                            stamp.display()
+                        )));
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Duration::ZERO,
+                    Err(e) => return Err(ConfigError::Io(stamp, e)),
+                };
+                Ok(Due {
+                    id: id.clone(),
+                    hours,
+                    remaining,
+                    stamp,
+                })
+            })
+            .collect()
+    }
+}
+
+#[cfg(feature = "librclone")]
+mod execution {
+    use super::*;
+    use crate::{
+        Rclone,
+        run::{Report, TransferBusy, open_state_file, transfer_lock},
+        summary::Session,
+    };
+    use serde_json::json;
+    use std::fs::TryLockError;
+
+    type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+    #[derive(Debug)]
+    pub struct ProbeError(crate::Error);
+
+    impl std::fmt::Display for ProbeError {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "cannot read NAS folder ({})", self.0)
+        }
+    }
+
+    impl std::error::Error for ProbeError {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&self.0)
+        }
+    }
+
+    pub enum Outcome {
+        NetworkBlocked,
+        SchedulerBusy,
+        TransferBusy,
+        Idle,
+        Checked {
+            allowed: bool,
+            busy: bool,
+        },
+        Completed {
+            reports: Vec<Report>,
+            session: Session,
+        },
+    }
+
+    impl Schedule {
+        fn probe(&self, rc: &mut Rclone) -> Result<()> {
+            let (remote, path) = self.probe.split_once(':').unwrap();
+            let response = rc
+                .rpc(
+                    "operations/list",
+                    &json!({
+                        "fs":format!("{remote}:"),"remote":path,
+                        "opt":{"dirsOnly":true,"noModTime":true,"noMimeType":true},
+                        "_config":{"LowLevelRetries":1,"ConnectTimeout":"10s","Timeout":"30s"}
+                    }),
+                )
+                .map_err(ProbeError)?;
+            if !response["list"].is_array() {
+                return Err("invalid NAS listing".into());
+            }
+            Ok(())
+        }
+
+        /// Diagnostics probe even on a disallowed network, but never start a sync.
+        pub fn check(&self, rc: &mut Rclone, network: &Network) -> Result<Outcome> {
+            let busy = match transfer_lock() {
+                Ok(_) => false,
+                Err(e) if e.is::<TransferBusy>() => true,
+                Err(e) => return Err(e),
+            };
+            self.probe(rc)?;
+            Ok(Outcome::Checked {
+                allowed: self.allows(network),
+                busy,
+            })
+        }
+
+        /// Recompute eligibility inside the scheduler lock. Never use an empty selection as all.
+        pub fn run(
+            &self,
+            cfg: &Config,
+            rc: &mut Rclone,
+            network: &Network,
+            started: impl FnOnce(usize),
+        ) -> Result<Outcome> {
+            if !self.allows(network) {
+                return Ok(Outcome::NetworkBlocked);
+            }
+            let lock = open_state_file(&state_dir()?.join("schedule.lock"))?;
+            match lock.try_lock() {
+                Ok(()) => {}
+                Err(TryLockError::WouldBlock) => return Ok(Outcome::SchedulerBusy),
+                Err(TryLockError::Error(err)) => return Err(err.into()),
+            }
+            let plan = self.plan(cfg, SystemTime::now())?;
+            let due: Vec<_> = plan
+                .iter()
+                .filter(|d| d.ready())
+                .map(|d| d.id.clone())
+                .collect();
+            if due.is_empty() {
+                return Ok(Outcome::Idle);
+            }
+            let selected = cfg.select(&due)?;
+            let guard = match transfer_lock() {
+                Ok(guard) => guard,
+                Err(e) if e.is::<TransferBusy>() => return Ok(Outcome::TransferBusy),
+                Err(e) => return Err(e),
+            };
+            self.probe(rc)?;
+            started(due.len());
+            let (reports, session) = rc.scheduled_sync(&selected, &guard)?;
+            for row in &session.rows {
+                if let Some(stop) = &row.stop
+                    && !row.failed
+                {
+                    let stamp = plan
+                        .iter()
+                        .find(|d| d.id == row.name)
+                        .ok_or("unexpected source in session")?;
+                    let file = open_state_file(&stamp.stamp)?;
+                    file.set_modified(SystemTime::from(stop.timestamp()))?;
+                }
+            }
+            Ok(Outcome::Completed { reports, session })
+        }
+    }
+}
+
+#[cfg(feature = "librclone")]
+pub use execution::{Outcome, ProbeError};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const BASE: &str = "STATIONARY=false\nSSID='Home WiFi'\nNAS_PROBE_PATH=nas:home\nDEVICE_HOURS=1\nCLOUD_HOURS=24";
+    #[test]
+    fn exact_wifi_or_ethernet() {
+        let s = Schedule::parse(Path::new("schedule"), BASE).unwrap();
+        assert!(s.allows(&Network::Ethernet));
+        assert!(s.allows(&Network::Wifi("Home WiFi".into())));
+        assert!(!s.allows(&Network::Wifi("Home WiFi guest".into())));
+        assert!(!s.allows(&Network::Unknown));
+        assert!(
+            s.with_overrides(Overrides {
+                stationary: Some(true),
+                ..Default::default()
+            })
+            .unwrap()
+            .allows(&Network::Unknown)
+        );
+    }
+    #[test]
+    fn reject_invalid_settings() {
+        for value in ["RUN=true", "DEVICE_HOURS=2", "SSID=unknown", "MYNAS=foo"] {
+            assert!(Schedule::parse(Path::new("schedule"), &format!("{BASE}\n{value}")).is_err());
+        }
+        for text in [
+            BASE.replace("=1", "=0"),
+            BASE.replace("nas:home", "/tmp"),
+            BASE.replace("false", "yes"),
+        ] {
+            assert!(Schedule::parse(Path::new("schedule"), &text).is_err());
+        }
+    }
+}

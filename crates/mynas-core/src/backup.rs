@@ -17,13 +17,6 @@ fn listing(response: &Value) -> Result<&[Value]> {
 }
 
 impl Rclone {
-    /// Mirror one source, moving replaced and deleted files into this plan's version.
-    /// No retention operations are performed.
-    pub fn sync(&mut self, plan: &SyncPlan<'_>) -> Result<()> {
-        let _transfer = crate::run::transfer_lock()?;
-        self.sync_locked(plan)
-    }
-
     pub(crate) fn sync_locked(&mut self, plan: &SyncPlan<'_>) -> Result<()> {
         plan.source.check_inputs()?;
         self.rpc(
@@ -56,7 +49,7 @@ impl Rclone {
         }
     }
 
-    pub fn list_versions(&mut self, source: &Source) -> Result<Vec<String>> {
+    pub(crate) fn list_versions(&mut self, source: &Source) -> Result<Vec<String>> {
         if !self.exists(&source.destination, "versions")? {
             return Ok(Vec::new());
         }
@@ -132,7 +125,7 @@ impl Rclone {
     }
 
     /// Return the mirror first, then matching version directories oldest first.
-    pub fn search(&mut self, source: &Source, path: &Path) -> Result<Vec<String>> {
+    pub(crate) fn search(&mut self, source: &Source, path: &Path) -> Result<Vec<String>> {
         let relative = search_path(source, path)?;
         let mut hits = Vec::new();
         if self.exists(&source.destination, &format!("current/{relative}"))? {

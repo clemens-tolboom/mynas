@@ -206,73 +206,38 @@ Fix the reported problem and retry that source with `--source`.
 
 ## Schedule device and cloud backups
 
-The scheduler runs directly with Python 3.9+ on Linux and macOS.
-Both a checkout and an installed copy read one complete file,
-`~/.config/mynas/schedules.env` (or `$XDG_CONFIG_HOME/mynas/schedules.env`).
-For first-time setup, copy [config/dist.schedules.env](config/dist.schedules.env)
-there and edit all six settings. The scheduler prints the selected path and
-effective settings before checking backups.
+Run `mynas doctor` for an offline check of the installation, configuration,
+remote definitions and SSH file references. Use `mynas doctor --json` for
+a structured report. A successful check doesn't prove the NAS accepts the key.
 
-Use `--config FILE` to replace the user file for one invocation. No files are
-merged. The scheduler never searches the checkout for settings.
+The standalone CLI includes the scheduler and librclone. On each Mac,
+remove the `MYNAS=` line from `~/.config/mynas/schedules.env`.
+For a new device, copy [dist.schedules.env](config/dist.schedules.env)
+beside `mynas.conf` and edit the five settings.
 
-| Command | Purpose |
+| Command | What happens |
 | --- | --- |
-| `./bin/mynas-schedule.py` | Check the user schedule, including NAS access, without starting backups. |
-| `./bin/mynas-schedule.py --config ./dev.schedules.env --dry-run` | Preview real sources with local development settings. |
-| `./bin/mynas-schedule.py --config ./test.schedules.env --dry-run` | Preview two fictitious sources with the bundled stub. |
-| `python3 -B -m unittest bin/test_mynas_schedule.py` | Run the scheduler tests offline. |
+| `mynas schedule --dry-run` | Preview due sources offline without changing timers. |
+| `mynas schedule` | Check the network, transfer lock and NAS read access. |
+| `mynas schedule --run` | Back up all eligible sources once and exit. |
 
-For local development, copy the template to `dev.schedules.env` in the
-project root and set `MYNAS=./dist/mynas`. Git ignores this file.
-If migrating from `.schedule.env`, copy your values into the complete file.
+Only **`--run`** starts backups. On a laptop, leave `STATIONARY=false`.
+The default route must use Ethernet or the exact configured Wi-Fi name.
+If macOS hides the name, a live run skips Wi-Fi. On a fixed machine,
+`STATIONARY=true` permits any network. Both modes require read access to
+`NAS_PROBE_PATH`. Each source sets its own backup destination.
+Linux uses `ip` and `nmcli` to identify the network.
 
-`--config` selects scheduler settings only. The real executable still uses
-your backup sources and destinations. The scheduler still uses the same
-success timestamps unless you set a separate `XDG_STATE_HOME`.
-Use `--dry-run` for offline tests. Normal diagnostics probe the NAS even
-when network identification fails. With `--run`, that failure stops the
-scheduler before the probe.
+Each successful scheduled backup starts its own interval, normally one
+hour for devices and 24 hours for cloud accounts. Failed sources stay due.
+Manual backups share the transfer lock and leave schedule timers alone.
+Lock files remain on disk. The OS releases the locks when the holder exits.
 
-Set `NAS_PROBE_PATH` to an rclone folder the scheduler can list, such as
-`nas-carol:home`. If this check fails, all due backups wait for the next check.
-Set `SSID` to your Wi-Fi name.
-For a fixed machine, set `STATIONARY=true` to skip network identification.
-Use `MYNAS=auto` or specify the executable path relative to the settings file
-or as an absolute path. Command-line options take precedence.
-Only `--run` enables backups.
-
-Run `./bin/mynas-schedule.py --dry-run` for an offline
-preview of due sources. This prints the planned rclone commands without
-contacting the NAS or changing the schedule. Do not execute the printed commands.
-
-Device sources are due every **1 hour** and cloud sources every **24 hours**.
-Override either interval with `--device-hours` or `--cloud-hours`.
-The scheduler passes all due sources to one invocation using repeated
-`--source` options. Each run creates one session. Previews also use one
-invocation. Use mynas 0.1.42 or later with this scheduler.
-Manual and scheduled backups share `~/.local/state/mynas/transfer.lock`
-(or `$XDG_STATE_HOME/mynas/transfer.lock`). A second live backup exits
-with code 75. The scheduler treats contention as a skip. Summaries, searches
-and dry runs remain available. Leave both lock files in place. The OS
-releases each lock when its holder exits.
-
-Each source's interval starts when its scheduled backup succeeds.
-Failed sources stay due for the next check.
-
-For a fixed machine, check NAS access with `./bin/mynas-schedule.py --stationary`.
-Use `--nas-probe-path` to override the read-only probe path.
-The backup destinations come from the source configs.
-
-To run due backups on that machine, use the following command.
-
-```sh
-./bin/mynas-schedule.py --stationary --run
-```
-
-The script exits after one pass. For automatic backups, have a user timer
-invoke it every five minutes with absolute paths and rclone on PATH.
-Use `--no-stationary` to require Ethernet or the configured Wi-Fi name. Linux uses `ip` and `nmcli` for that check.
+For development, `mynas schedule --config ./dev.schedules.env --dry-run`
+selects a complete schedule file. Options override that file. To select a
+different backup configuration, put `--config FILE` before `schedule`.
+Use a separate `XDG_STATE_HOME` to isolate timers and locks. Run
+`pixi run check-isolated` to test with temporary local destinations.
 
 ### Optional Hammerspoon alerts on macOS
 
