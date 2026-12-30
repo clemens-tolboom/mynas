@@ -1,13 +1,13 @@
 //! Sequential source execution, post-sync retention and per-user outcome logging.
 use crate::Rclone;
 use crate::config::Config;
-use crate::plan::log_path;
+use crate::plan::{log_path, state_dir};
 use crate::sources::Source;
 use crate::summary::{STAMP, Session};
 use jiff::Zoned;
 use serde_json::json;
 use std::fmt;
-use std::fs::{DirBuilder, File};
+use std::fs::{DirBuilder, File, TryLockError};
 use std::io::Write;
 use std::os::fd::AsRawFd;
 #[cfg(unix)]
@@ -15,6 +15,40 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+#[derive(Debug)]
+pub struct TransferBusy(PathBuf);
+
+impl fmt::Display for TransferBusy {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "another mynas transfer holds {}", self.0.display())
+    }
+}
+
+impl std::error::Error for TransferBusy {}
+
+fn open_state_file(path: &Path) -> Result<File> {
+    let mut dirs = DirBuilder::new();
+    let mut options = File::options();
+    #[cfg(unix)]
+    {
+        dirs.mode(0o700);
+        options.mode(0o600);
+    }
+    dirs.recursive(true)
+        .create(path.parent().ok_or("missing state directory")?)?;
+    Ok(options.create(true).append(true).open(path)?)
+}
+
+pub(crate) fn transfer_lock() -> Result<File> {
+    let path = state_dir()?.join("transfer.lock");
+    let file = open_state_file(&path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(TransferBusy(path).into()),
+        Err(TryLockError::Error(err)) => Err(err.into()),
+    }
+}
 
 #[derive(Clone, Copy)]
 pub enum Action<'a> {
@@ -57,16 +91,7 @@ struct Log {
 impl Log {
     fn open() -> Result<Self> {
         let path = log_path()?;
-        let mut dirs = DirBuilder::new();
-        let mut options = File::options();
-        #[cfg(unix)]
-        {
-            dirs.mode(0o700);
-            options.mode(0o600);
-        }
-        dirs.recursive(true)
-            .create(path.parent().ok_or("missing log directory")?)?;
-        let file = options.create(true).append(true).open(&path)?;
+        let file = open_state_file(&path)?;
         Ok(Self { path, file })
     }
 
@@ -91,6 +116,11 @@ impl Rclone {
         action: Action<'_>,
         selected: Option<&str>,
     ) -> Result<(Vec<Report>, Option<Session>)> {
+        // One lock covers every selected source, including retention and logging.
+        let _transfer = match action {
+            Action::Sync => Some(transfer_lock()?),
+            Action::List | Action::Search(_) => None,
+        };
         let log = cfg.log_enabled.then(Log::open).transpose()?;
         let level = match cfg.log_verbosity {
             0 => "NOTICE",
@@ -195,7 +225,7 @@ impl Rclone {
                         source.origin, plan.current, plan.backup_dir
                     ),
                 )?;
-                self.sync(&plan)?;
+                self.sync_locked(&plan)?;
                 let pruned = self.prune(source, cfg, |name| {
                     Log::record(log, format_args!("pruned {name}"))
                 })?;

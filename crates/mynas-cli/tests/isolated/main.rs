@@ -155,7 +155,16 @@ impl Fixture {
             self.command(&["backup"], 0)?,
             "Backups\n  device/test\n  cloud/second\n"
         );
+        let state = root.join("state/mynas");
+        fs::create_dir_all(&state)?;
+        let lock = fs::File::create(state.join("transfer.lock"))?;
+        lock.try_lock()?;
+        self.command(&["backup", "--all"], 75)?;
+        self.command(&["backup", "--source", "device/test", "--json"], 75)?;
+        self.command(&["summary"], 0)?;
+        self.command(&["list"], 0)?;
         let preview = self.command(&["backup", "--dry-run", "--all"], 0)?;
+        drop(lock);
         assert_eq!(preview.matches("rclone sync ").count(), 2);
         self.command(&["backup", "--all", "--source", "device/test"], 2)?;
         self.command(&["backup", "search", "--source", "device/test"], 2)?;

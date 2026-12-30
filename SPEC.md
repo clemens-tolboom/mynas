@@ -107,6 +107,19 @@ Age units represent fixed periods of 1, 7, 30 and 365 days for `d`, `w`,
 `mo` and `yr`. **A count of zero removes all timestamped versions** on
 the next successful sync. Omit the setting to disable the count limit.
 
+## Transfer lock
+
+Manual and scheduled live backups must acquire the same exclusive
+`transfer.lock` in the user's mynas state directory before transferring data.
+Hold it across all selected sources and pruning, even with logging disabled.
+A conflicting CLI transfer exits immediately with code 75. Read-only commands
+and previews remain available. The OS releases the lock on exit or crash.
+Keep the file in place. Separate machines or state directories do not share it.
+
+**Future Tank requirement.** When [Tank ingest](TANK.md) is implemented,
+its copy operation must acquire this same `transfer.lock` for the whole
+transfer so it cannot overlap a backup or another Tank copy.
+
 ## Scheduler
 
 [bin/mynas-schedule.py](bin/mynas-schedule.py) runs on Linux and macOS.
@@ -134,9 +147,12 @@ explicit selection. The scheduler reports the selected path before checks.
 | --- | --- |
 | No mode flag | Report checks and eligible commands. Probe the NAS even if the network check fails. |
 | `--dry-run` | Preview due sources offline, skipping network, lock and NAS checks. |
-| `--run` | Require an allowed network, an available lock, no detected backup for the user, a due source and a successful NAS probe. |
+| `--run` | Require an allowed network, an available scheduler lock, no active transfer, a due source and a successful NAS probe. |
 
-The scheduler holds `schedule.lock` across one `mynas backup --json`
+The scheduler holds a separate `schedule.lock` while checking due times,
+running the command and updating timers. If the CLI returns 75 after the
+initial transfer check, the scheduler skips the run and leaves timers unchanged.
+It uses one `mynas backup --json`
 invocation with a repeated `--source ID` for each due source. A preview
 uses the same selection with `--dry-run`. The scheduler validates the returned
 source set before updating `scheduled-success-<kind>-<name>` modification

@@ -250,7 +250,13 @@ Device sources are due every **1 hour** and cloud sources every **24 hours**.
 Override either interval with `--device-hours` or `--cloud-hours`.
 The scheduler passes all due sources to one invocation using repeated
 `--source` options. Each run creates one session. Previews also use one
-invocation. Use mynas 0.1.41 or later for the scheduler's JSON results.
+invocation. Use mynas 0.1.42 or later with this scheduler.
+Manual and scheduled backups share `~/.local/state/mynas/transfer.lock`
+(or `$XDG_STATE_HOME/mynas/transfer.lock`). A second live backup exits
+with code 75. The scheduler treats contention as a skip. Summaries, searches
+and dry runs remain available. Leave both lock files in place. The OS
+releases each lock when its holder exits.
+
 Each source's interval starts when its scheduled backup succeeds.
 Failed sources stay due for the next check.
 

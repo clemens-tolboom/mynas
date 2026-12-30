@@ -143,16 +143,30 @@ class ScheduleTests(unittest.TestCase):
             ]
             self.assertEqual(schedule.mac_network("Daemos")[0], expected)
 
-    @patch.object(schedule, "output", return_value="")
-    def test_lock_and_manual_backup(self, output):
+    def test_scheduler_and_transfer_locks(self):
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "lock"
+            state = Path(folder)
+            path = state / "schedule.lock"
             with path.open("a") as first, path.open("a") as second:
-                self.assertTrue(schedule.backup_available(first))
-                self.assertFalse(schedule.backup_available(second))
-            output.return_value = "/opt/bin/mynas backup --all"
-            with path.open("a") as lock:
-                self.assertFalse(schedule.backup_available(lock))
+                self.assertTrue(schedule.try_lock(first))
+                self.assertFalse(schedule.try_lock(second))
+                self.assertTrue(schedule.backup_available(state))
+            with path.open("a") as next_run:
+                self.assertTrue(schedule.try_lock(next_run))
+            with (state / "transfer.lock").open("a") as transfer:
+                self.assertTrue(schedule.try_lock(transfer))
+                self.assertFalse(schedule.backup_available(state))
+            self.assertTrue(schedule.backup_available(state))
+
+    @patch("subprocess.run", return_value=Namespace(returncode=75, stdout=""))
+    def test_manual_transfer_wins_race(self, run):
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryFile() as lock:
+            stamp = Path(folder) / "stamp"
+            args = parse_defaults(["--run"])
+            with redirect_stdout(StringIO()) as log:
+                self.assertEqual(schedule.run_sources(args, [("device/test", stamp)], lock), 0)
+            self.assertIn("[SKIP]", log.getvalue())
+            self.assertFalse(stamp.exists())
 
     @patch.object(schedule, "active_sources", return_value=["device/test"])
     @patch("sys.platform", "darwin")

@@ -69,6 +69,10 @@ pub fn run(command: Command, path: Option<PathBuf>) -> ExitCode {
     #[cfg(feature = "librclone")]
     match crate::live::run(&cfg, action, json) {
         Ok(code) => code,
+        Err(err) if err.is::<mynas_core::run::TransferBusy>() => {
+            eprintln!("backup skipped: {err}");
+            ExitCode::from(75)
+        }
         Err(err) => {
             eprintln!("backup failed: {err}");
             ExitCode::from(2)

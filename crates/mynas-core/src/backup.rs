@@ -20,6 +20,11 @@ impl Rclone {
     /// Mirror one source, moving replaced and deleted files into this plan's version.
     /// No retention operations are performed.
     pub fn sync(&mut self, plan: &SyncPlan<'_>) -> Result<()> {
+        let _transfer = crate::run::transfer_lock()?;
+        self.sync_locked(plan)
+    }
+
+    pub(crate) fn sync_locked(&mut self, plan: &SyncPlan<'_>) -> Result<()> {
         plan.source.check_inputs()?;
         self.rpc(
             "sync/sync",

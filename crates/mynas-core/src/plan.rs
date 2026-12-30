@@ -5,13 +5,17 @@ use jiff::{Timestamp, Zoned, tz::TimeZone};
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
-pub fn log_path() -> Result<PathBuf> {
+pub fn state_dir() -> Result<PathBuf> {
     let root = env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| env::home_dir().map(|home| home.join(".local/state")))
-        .ok_or_else(|| Invalid("cannot determine log directory".into()))?;
-    Ok(root.join("mynas/mynas.log"))
+        .ok_or_else(|| Invalid("cannot determine state directory".into()))?;
+    Ok(root.join("mynas"))
+}
+
+pub fn log_path() -> Result<PathBuf> {
+    Ok(state_dir()?.join("mynas.log"))
 }
 
 // Resolve existing parents even for an unwritten log or a deleted search target.

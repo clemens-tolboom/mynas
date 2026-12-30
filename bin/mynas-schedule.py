@@ -66,14 +66,25 @@ def mac_network(ssid):
     return False, "Unknown default interface"
 
 
-# 2. Hold the lock through completion, and check for a manual CLI backup.
-def backup_available(lock):
+# 2. Keep schedulers apart while checking due times and updating success stamps.
+def try_lock(lock):
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         return False
-    processes = output("ps", "-U", str(os.getuid()), "-o", "args=")
-    return not re.search(r"^(?:.*/)?mynas\s+.*\bbackup\b", processes, re.M)
+    return True
+
+
+def backup_available(state):
+    # Advisory check only. The CLI acquires this lock again before any transfer.
+    try:
+        with (state / "transfer.lock").open("r") as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except FileNotFoundError:
+        return True
+    except BlockingIOError:
+        return False
+    return True
 
 
 def report(ok, message):
@@ -167,6 +178,9 @@ def run_sources(args, due, lock=None):
     result = subprocess.run(
         [*command, "--json"], pass_fds=(lock.fileno(),), stdout=subprocess.PIPE, text=True
     )
+    if result.returncode == 75:
+        report(False, "Another transfer started. Timers unchanged.")
+        return 0
     try:
         session_id, results = session_results(result.stdout, due)
     except (ValueError, KeyError, TypeError, OverflowError) as error:
@@ -225,10 +239,16 @@ def check_once(args, state):
 
     state.mkdir(parents=True, exist_ok=True)
     with (state / "schedule.lock").open("a") as lock:
-        available = backup_available(lock)
-        report(available, "No backup running" if available else "Backup already running")
+        if not try_lock(lock):
+            report(False, f"Another scheduler holds {lock.name}")
+            return 0
+        report(True, f"Scheduler lock acquired: {lock.name}")
+        available = backup_available(state)
+        report(available, "No transfer running" if available else "Another transfer is running")
+        if args.run and not available:
+            return 0
         due = due_sources(args, state)
-        if args.run and not (available and due):
+        if args.run and not due:
             report(False, "NAS probe skipped")
             return 0
 
@@ -364,7 +384,9 @@ def parse_args(argv=None):
 
 
 def main():
-    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    state = Path(os.environ.get("XDG_STATE_HOME", ""))
+    if not state.is_absolute():
+        state = Path.home() / ".local/state"
     try:
         return check_once(parse_args(), state / "mynas")
     except (OSError, ValueError, subprocess.SubprocessError) as error:
