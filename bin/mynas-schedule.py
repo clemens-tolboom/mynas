@@ -20,10 +20,7 @@ def notify(event, **counts):
     """Optional macOS display only. Never send paths, credentials or command output."""
     if sys.platform != "darwin":
         return
-    config = Path.home() / ".hammerspoon"
-    if not any(
-        (config / name).is_file() for name in ("Spoons/MyNas.spoon/init.lua", "mynas_notify.lua")
-    ):
+    if not (Path.home() / ".hammerspoon/Spoons/MyNas.spoon/init.lua").is_file():
         return
     url = "hammerspoon://mynas?" + urlencode({"event": event, **counts})
     try:

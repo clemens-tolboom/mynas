@@ -1,4 +1,4 @@
--- Run with lua macos/test_mynas_notify.lua. No GUI or actual backups.
+-- Run with lua macos/hammerspoon/tests/test_mynas.lua. No GUI or actual backups.
 local handler, shown
 hs = {
     urlevent = {bind = function(event, fn)

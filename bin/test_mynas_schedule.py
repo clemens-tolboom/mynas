@@ -104,14 +104,17 @@ class SettingsTests(unittest.TestCase):
 class NotificationTests(unittest.TestCase):
     @patch("sys.platform", "darwin")
     @patch("subprocess.run")
-    def test_spoon_without_legacy_module(self, run):
+    def test_only_installed_spoon_enables_notifications(self, run):
         with (
             tempfile.TemporaryDirectory() as folder,
             patch.object(Path, "home", return_value=Path(folder)),
         ):
+            config = Path(folder) / ".hammerspoon"
+            config.mkdir()
+            (config / "mynas_notify.lua").touch()
             schedule.notify("idle")
             run.assert_not_called()
-            spoon = Path(folder) / ".hammerspoon/Spoons/MyNas.spoon/init.lua"
+            spoon = config / "Spoons/MyNas.spoon/init.lua"
             spoon.parent.mkdir(parents=True)
             spoon.touch()
             schedule.notify("idle")
