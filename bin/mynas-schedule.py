@@ -18,7 +18,12 @@ from urllib.parse import urlencode
 
 def notify(event, **counts):
     """Optional macOS display only. Never send paths, credentials or command output."""
-    if sys.platform != "darwin" or not (Path.home() / ".hammerspoon/mynas_notify.lua").is_file():
+    if sys.platform != "darwin":
+        return
+    config = Path.home() / ".hammerspoon"
+    if not any(
+        (config / name).is_file() for name in ("Spoons/MyNas.spoon/init.lua", "mynas_notify.lua")
+    ):
         return
     url = "hammerspoon://mynas?" + urlencode({"event": event, **counts})
     try:

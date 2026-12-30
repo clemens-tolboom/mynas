@@ -103,6 +103,22 @@ class SettingsTests(unittest.TestCase):
 
 class NotificationTests(unittest.TestCase):
     @patch("sys.platform", "darwin")
+    @patch("subprocess.run")
+    def test_spoon_without_legacy_module(self, run):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(Path, "home", return_value=Path(folder)),
+        ):
+            schedule.notify("idle")
+            run.assert_not_called()
+            spoon = Path(folder) / ".hammerspoon/Spoons/MyNas.spoon/init.lua"
+            spoon.parent.mkdir(parents=True)
+            spoon.touch()
+            schedule.notify("idle")
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][-1], "hammerspoon://mynas?event=idle")
+
+    @patch("sys.platform", "darwin")
     @patch.object(Path, "is_file", return_value=True)
     @patch("subprocess.run")
     def test_url_and_unavailable_handler(self, run, installed):

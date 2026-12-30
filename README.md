@@ -276,11 +276,19 @@ Use `--no-stationary` to require Ethernet or the configured Wi-Fi name. Linux us
 
 ### Optional Hammerspoon alerts on macOS
 
-Copy [mynas_notify.lua](macos/mynas_notify.lua) into `~/.hammerspoon/`,
-add `require("mynas_notify")` to your existing `init.lua` and reload
-Hammerspoon. Test the display with `open hammerspoon://mynas`.
+Copy [MyNas.spoon](macos/hammerspoon/MyNas.spoon/) to
+`~/.hammerspoon/Spoons/`. It works without the mynas Mac app.
+Add these lines to your existing `~/.hammerspoon/init.lua` and reload.
 
-The scheduler detects the module file and sends alerts for manual and
+```lua
+hs.loadSpoon("MyNas")
+spoon.MyNas:start()
+```
+
+Test with `open hammerspoon://mynas`. See the [Spoon guide](macos/hammerspoon/MyNas.spoon/README.md)
+for home router alerts and migration from the earlier Lua modules.
+
+The scheduler detects the installed Spoon and sends alerts for manual and
 automated invocations. Checks and previews show how many sources are due.
 A live run reports the start, then the success count and elapsed time.
 A skipped run explains why. The URL handler can only display messages.

@@ -10,7 +10,16 @@ hs = {
         closeSpecific = function(id) assert(id == "test-alert") end,
     },
 }
-local message = dofile("macos/mynas_notify.lua")
+local path = "macos/hammerspoon/MyNas.spoon/"
+local spoon = dofile(path .. "init.lua")
+spoon.spoonPath = path
+spoon:init()
+assert(not handler and not shown)
+assert(spoon:start() == spoon)
+local first = handler
+spoon:start()
+assert(first == handler)
+local message = spoon.message
 handler("mynas", {})
 assert(shown:find("Notifications are working"))
 handler("mynas", {event="running", count="2"})
@@ -21,3 +30,38 @@ assert(message({event="failed", count="5", ok="4", seconds="15"}):find("4 of 5")
 assert(not message({event="running", count="oops"}))
 assert(not message({event="done", count="1", ok="2", seconds="10"}))
 assert(not message({event="run"}))
+spoon:stop():stop()
+assert(not handler)
+
+-- Exercise router alerts without real Wi-Fi, timers, or ARP.
+local callback, tick, stopped = nil, nil, 0
+local interface = "en1"
+local store = {}
+function store:contents(key) return {[key]={Router="192.0.2.1", PrimaryInterface="en1"}} end
+function store:monitorKeys(key) assert(key == "State:/Network/Global/IPv4"); return self end
+function store:setCallback(fn) callback = fn; return self end
+function store:start() return self end
+function store:stop() stopped = stopped + 1 end
+hs.network = {configuration={open=function() return store end}}
+hs.wifi = {currentNetwork=function() return nil end, watcher={new=function() return store end}}
+hs.timer = {doAfter=function(_, fn)
+    tick = fn
+    return {stop=function() tick = nil end}
+end}
+hs.execute = function(cmd)
+    assert(cmd == "/usr/sbin/arp -n 192.0.2.1")
+    return "? (192.0.2.1) at 2:0:0:0:0:ab on " .. interface .. " ifscope"
+end
+spoon.homeRouter = "02:00:00:00:00:AB"
+spoon:start()
+tick()
+assert(shown:find("Welcome home") and shown:find("name unavailable"))
+interface = "en2"
+callback()
+tick()
+tick()
+assert(shown:find("Router unavailable"))
+callback()
+spoon:stop()
+assert(not handler and not tick and stopped == 2)
+print("MyNas Spoon checks passed")
