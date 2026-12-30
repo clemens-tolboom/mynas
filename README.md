@@ -208,7 +208,9 @@ Fix the reported problem and retry that source with `--source`.
 
 Run `mynas doctor` for an offline check of the installation, configuration,
 remote definitions and SSH file references. Use `mynas doctor --json` for
-a structured report. A successful check doesn't prove the NAS accepts the key.
+a structured report. For SFTP, doctor looks for the configured hostname
+and port in the selected known-hosts file. Hashed names and patterns may
+require a live check. Only a connection verifies the server's key.
 
 Scheduling uses the same `mynas.conf` as manual backups. Copy the five
 `SCHEDULE_*` settings from [the template](config/dist.mynas.conf) into

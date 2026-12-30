@@ -429,7 +429,7 @@ fn offline_schedule_and_doctor() {
 fn doctor_checks_ssh_files_without_printing_secrets() {
     let h = Home::new("ssh");
     let remotes = h.0.join("selected.conf");
-    fs::write(&remotes, "[nas-alice]\ntype = sftp\nkey_file = ~/key\nknown_hosts_file = ~/hosts\npass = never-print\n[nas-bob]\ntype = local\n[alice-drive]\ntype = drive\ntoken = never-print\n[bob_drive]\ntype = drive\n").unwrap();
+    fs::write(&remotes, "[nas-alice]\ntype = sftp\nhost = nas.local\nkey_file = ~/key\nknown_hosts_file = ~/hosts\npass = never-print\n[nas-bob]\ntype = local\n[alice-drive]\ntype = drive\ntoken = never-print\n[bob_drive]\ntype = drive\n").unwrap();
     fs::write(h.0.join("key"), "never-print").unwrap();
     let (report, _) = h.run_with_remotes("doctor --json", 1, &remotes);
     assert!(!report.contains("never-print"));
@@ -441,7 +441,15 @@ fn doctor_checks_ssh_files_without_printing_secrets() {
             .iter()
             .any(|f| f["component"] == "known_hosts_file" && f["level"] == "error")
     );
-    fs::write(h.0.join("hosts"), "never-print").unwrap();
+    fs::write(h.0.join("hosts"), "other.local ssh-ed25519 never-print").unwrap();
+    let (report, _) = h.run_with_remotes("doctor --json", 1, &remotes);
+    assert!(report.contains("missing entry for nas.local"));
+    assert!(!report.contains("never-print"));
+    fs::write(
+        h.0.join("hosts"),
+        "other.local,nas.local ssh-ed25519 never-print",
+    )
+    .unwrap();
     let (output, _) = h.run_with_remotes("doctor", 0, &remotes);
     assert!(!output.contains("never-print"));
 }

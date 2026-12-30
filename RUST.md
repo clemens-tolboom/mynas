@@ -189,12 +189,17 @@ the network, renders reports and sends optional Hammerspoon alerts.
 `mynas doctor` reports local findings in text or JSON. `mynas schedule`
 uses embedded librclone and runs once. Platform timers remain external.
 
+The Mac mini passed the installation, PATH, merged configuration and
+offline preview checks with 0.1.50. Apple Terminal verified NAS read access
+using the dedicated known-hosts file. The Codex shell reported no route
+to the same host. See [terminal guidance](skills/terminal.md).
+
 Remaining work
 
-- Align both installed CLIs with the release, move the five schedule
-  values into each device’s `mynas.conf` with the `SCHEDULE_` prefix
-  and verify PATH and offline previews on both devices.
-  Check for callers of `mynas-rs` before retiring it.
+- Align the MacBook CLI with the release, move the five schedule values
+  into its `mynas.conf` with the `SCHEDULE_` prefix and verify PATH,
+  the offline preview and NAS read access. Check for callers of
+  `mynas-rs` before retiring it.
 - Add a release manifest to distinguish missing, outdated, incompatible
   and optional components.
 - Make the Mac app an optional control panel. Show installation health,

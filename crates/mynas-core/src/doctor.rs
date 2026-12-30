@@ -74,18 +74,68 @@ impl Report {
         });
     }
 
-    fn file(&mut self, kind: &'static str, path: &Path) {
-        let readable = path.is_file() && fs::File::open(path).is_ok();
+    fn ssh_file(&mut self, kind: &'static str, path: &Path, host: &str, port: &str) {
+        if !path.is_file() || fs::File::open(path).is_err() {
+            self.add(Error, kind, path.display(), "missing or unreadable");
+            return;
+        }
+        if kind == "key_file" {
+            self.add(Pass, kind, path.display(), "readable");
+            return;
+        }
+        if host.is_empty() {
+            self.add(Error, kind, path.display(), "missing SFTP host");
+            return;
+        }
+        let target = match port.parse::<u16>() {
+            Ok(22) => host.to_owned(),
+            Ok(1..) => format!("[{host}]:{port}"),
+            _ => {
+                self.add(Error, kind, path.display(), "invalid SFTP port");
+                return;
+            }
+        };
+        let Ok(entries) = fs::read_to_string(path) else {
+            self.add(Error, kind, path.display(), "cannot read host entries");
+            return;
+        };
+        let (level, detail) = host_entry(&entries, &target);
         self.add(
-            if readable { Pass } else { Error },
+            level,
             kind,
             path.display(),
-            if readable {
-                "readable"
-            } else {
-                "missing or unreadable"
-            },
+            format!("{detail} for {target}"),
         );
+    }
+}
+
+// Check literal host names offline. Only the SFTP connection authenticates the server.
+fn host_entry(entries: &str, target: &str) -> (Level, &'static str) {
+    let mut unverified = false;
+    for line in entries.lines() {
+        let mut fields = line.split_whitespace();
+        let Some(names) = fields.next() else { continue };
+        if names.starts_with('#') || names == "@revoked" {
+            continue;
+        }
+        if fields.next().is_none() || fields.next().is_none() {
+            continue;
+        }
+        if names.starts_with(['|', '@']) || names.contains(['*', '?', '!']) {
+            unverified = true;
+            continue;
+        }
+        if names
+            .split(',')
+            .any(|name| name.eq_ignore_ascii_case(target))
+        {
+            return (Pass, "found entry");
+        }
+    }
+    if unverified {
+        (Warning, "cannot verify hashed or special entries")
+    } else {
+        (Error, "missing entry")
     }
 }
 
@@ -346,7 +396,10 @@ impl Report {
             if let Some(name) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
                 current = Some(sections.entry(name).or_insert_with(BTreeMap::new));
             } else if let Some((key, value)) = line.split_once('=')
-                && matches!(key.trim(), "type" | "key_file" | "known_hosts_file")
+                && matches!(
+                    key.trim(),
+                    "type" | "host" | "port" | "key_file" | "known_hosts_file"
+                )
                 && let Some(section) = current.as_mut()
             {
                 section.insert(key.trim(), value.trim());
@@ -369,10 +422,39 @@ impl Report {
                             .strip_prefix("~")
                             .ok()
                             .and_then(|rel| env::home_dir().map(|p| p.join(rel)));
-                        self.file(key, expanded.as_deref().unwrap_or(file));
+                        self.ssh_file(
+                            key,
+                            expanded.as_deref().unwrap_or(file),
+                            section.get("host").copied().unwrap_or_default(),
+                            section
+                                .get("port")
+                                .copied()
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or("22"),
+                        );
                     }
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_names_are_exact_and_port_specific() {
+        let entries = "# nas.local ssh-ed25519 key\nother,nas.local.example ssh-ed25519 key\n[NaS.LoCaL]:2222 ssh-ed25519 key";
+        assert_eq!(host_entry(entries, "nas.local").0, Error);
+        assert_eq!(host_entry(entries, "[nas.local]:2222").0, Pass);
+        assert_eq!(
+            host_entry("@revoked nas.local ssh-ed25519 key", "nas.local").0,
+            Error
+        );
+        assert_eq!(
+            host_entry("|1|salt|hash ssh-ed25519 key", "nas.local").0,
+            Warning
+        );
     }
 }
