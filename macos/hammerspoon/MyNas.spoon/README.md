@@ -14,6 +14,10 @@ hs.loadSpoon("MyNas")
 spoon.MyNas:start()
 ```
 
+After reloading Hammerspoon, use `hammerspoon://mynas?action=open`
+or `spoon.MyNas:open()` to launch or activate `~/Applications/mynas.app`.
+The URL cannot choose a different app or start a backup.
+
 If migrating, remove the old `require("mynas")` and `require("mynas_notify")`
 lines and move the old `~/.hammerspoon/mynas.lua` out of the module search
 path. On case-insensitive disks it can shadow MyNas.

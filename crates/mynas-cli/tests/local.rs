@@ -425,6 +425,19 @@ fn offline_schedule_and_doctor() {
     h.run("schedule --ssid Home --ssid Away", 2);
 }
 
+#[test]
+fn configuration_report_only_shows_active_mynas_settings() {
+    let h = Home::new("config-report");
+    h.write("cloud/alice/config.conf", "OWNER=alice\nNAS_REMOTE=nas-alice:\nSOURCE_REMOTE=alice-drive:\n# private note\nTOKEN=secret\n");
+    let (text, _) = h.run("config", 0);
+    assert!(text.contains("SOURCES=\n    cloud/alice\n    device/mac\n    cloud/bob"));
+    assert!(text.contains("SOURCE_REMOTE=alice-drive:"));
+    assert!(text.contains("EXCLUDE_TEMPLATE=macos"));
+    for private in ["secret", "private note", "device/spare"] {
+        assert!(!text.contains(private));
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn doctor_recognizes_a_symlinked_installation() {

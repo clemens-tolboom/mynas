@@ -17,7 +17,7 @@ pub fn manifest() -> Value {
     for &name in REQUIRED.iter().chain(OPTIONAL) {
         let version = match name {
             "librclone" => LIBRCLONE_PIN,
-            "MyNas.spoon" => "1.0.0",
+            "MyNas.spoon" => "1.0.1",
             _ => VERSION,
         };
         components[name] = json!({"required": REQUIRED.contains(&name), "version": version});
@@ -202,7 +202,7 @@ mod tests {
         );
         assert_eq!(compare("mynas.app", "0.1.9", None), "missing");
         assert_eq!(
-            compare("MyNas.spoon", "1.0.0", Some("unknown")),
+            compare("MyNas.spoon", "1.0.1", Some("unknown")),
             "incompatible"
         );
         let mut doc = manifest();
@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn packaged_metadata() {
         let spoon = include_str!("../../../macos/hammerspoon/MyNas.spoon/init.lua");
-        assert_eq!(spoon_version(spoon), Some("1.0.0"));
+        assert_eq!(spoon_version(spoon), Some("1.0.1"));
         if cfg!(target_os = "macos") {
             assert_eq!(
                 manifest()["components"]["MyNas.spoon"]["version"],

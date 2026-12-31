@@ -171,11 +171,12 @@ def app_bundle(folder: Path, app: Path) -> None:
         "-parse-as-library",
         APP / "ConfigPointer.swift",
         APP / "Installation.swift",
+        APP / "CLI.swift",
     ]
-    for name in ("ConfigPointerTests", "InstallationTests"):
+    for name in ("ConfigPointerTests", "InstallationTests", "CLITests"):
         tests = app.parent / name
         subprocess.run([*swift, APP / f"{name}.swift", "-o", tests], check=True)
-        subprocess.run([tests], check=True)
+        subprocess.run([tests, mac / "mynas"], check=True)
     icons = app.parent / "Mynas.iconset"
     icons.mkdir()
     subprocess.run(["swift", *cache, APP / "Icon.swift", icons], check=True)

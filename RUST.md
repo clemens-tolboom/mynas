@@ -35,7 +35,7 @@ output, backup destinations and that local commands leave files unchanged.
 Run `pixi run build` on x86-64 Linux or Apple silicon macOS. Pixi runs
 `build-librclone` automatically, then builds the optimized executable at
 `dist/mynas`. For the [macOS CLI archive](macos/cli/README.md) and
-[Finder preview app](macos/app/README.md), use `pixi run package-macos`.
+[Finder app](macos/app/README.md), use `pixi run package-macos`.
 
 ## Build librclone
 
@@ -335,7 +335,7 @@ Use Pixi from the repository root and Rust from rustup. Regenerate
 | `check-rust` | Check Rust formatting, run Clippy and test the workspace |
 | `check-isolated` | Exercise local transfers and backup history |
 | `build` | Build the standalone CLI in `dist/mynas` |
-| `package-macos` | Build the macOS archive and Finder preview app |
+| `package-macos` | Build the macOS archive and Finder app |
 
 ## Migration record
 

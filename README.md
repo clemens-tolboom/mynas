@@ -273,9 +273,16 @@ for home router alerts and migration from the earlier Lua modules.
 The scheduler detects the installed Spoon and sends alerts for manual and
 automated invocations. Checks and previews show how many sources are due.
 A live run reports the start, then the success count and elapsed time.
-A skipped run explains why. The URL handler can only display messages.
+A skipped run explains why. Use `hammerspoon://mynas?action=open` to open the
+[Mac app](macos/app/README.md) at `~/Applications/mynas.app`.
 It never starts a backup. Notification delivery errors leave the scheduler
 exit status and backup timers unchanged.
+
+## View configuration
+
+Run `mynas config` or select **Configuration** in the Mac app to read the
+main settings and active source profiles. Review names, paths and network
+details before sharing. The report excludes comments and rclone credentials.
 
 ## Backup summaries
 

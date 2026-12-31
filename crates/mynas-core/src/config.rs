@@ -131,6 +131,36 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// Show only mynas settings, without comments or the separate rclone credentials.
+    pub fn report(&self) -> Result<String> {
+        let config = self.validate()?;
+        let mut lines = vec![format!("# {}", self.path.display())];
+        for (key, value) in &self.values {
+            if key != "SOURCES" {
+                lines.push(format!("{key}={value}"));
+            }
+        }
+        lines.push("SOURCES=".into());
+        lines.extend(config.source_ids().iter().map(|id| format!("    {id}")));
+        for id in config.source_ids() {
+            let path = config.directory.join(id).join("config.conf");
+            lines.push(format!("\n# {id}/config.conf"));
+            let source = Settings::read(&path)?;
+            for key in [
+                "OWNER",
+                "SOURCE_PATH",
+                "SOURCE_REMOTE",
+                "NAS_REMOTE",
+                "EXCLUDE_TEMPLATE",
+            ] {
+                if let Some(value) = source.values.get(key) {
+                    lines.push(format!("{key}={value}"));
+                }
+            }
+        }
+        Ok(lines.join("\n"))
+    }
+
     pub fn read(path: &Path) -> Result<Self> {
         let text = fs::read_to_string(path).map_err(|e| ConfigError::Io(path.into(), e))?;
         Self::parse(path, &text)

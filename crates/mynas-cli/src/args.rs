@@ -4,6 +4,7 @@ use std::path::PathBuf;
 pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
 
   manifest                           Print the embedded release manifest as JSON
+  config                             Show main settings and active source profiles
   doctor [--json] [--manifest FILE]  Inspect this installation offline
   schedule [--dry-run | --run]       Check once. Only --run starts due backups
     [--stationary | --no-stationary] [--ssid NAME] [--nas-probe-path REMOTE:PATH]
@@ -49,6 +50,7 @@ pub enum Command {
     Help,
     Version,
     Check,
+    Config,
     Manifest,
     Doctor {
         json: bool,
@@ -96,6 +98,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--config" => config = Some(args.next().ok_or("--config requires a path")?.into()),
             "list" => break Command::List,
             "check" => break Command::Check,
+            "config" => break Command::Config,
             "manifest" => break Command::Manifest,
             "doctor" => {
                 let mut json = false;

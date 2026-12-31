@@ -6,7 +6,7 @@ struct Mynas: App {
         Window("mynas", id: "main") {
             BackupPreview()
         }
-        .defaultSize(width: 720, height: 465)
+        .defaultSize(width: 860, height: 560)
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandMenu("Installation") {
@@ -59,64 +59,50 @@ struct Mynas: App {
     }
 }
 
-private enum Action: String, CaseIterable {
-    case check = "Check settings"
-    case plan = "Backup plan"
-
-    var arguments: [String] {
-        switch self {
-        case .check: ["check"]
-        case .plan: ["backup", "--dry-run", "--all"]
-        }
-    }
-
-    func run(config: URL?) throws -> (success: Bool, text: String) {
-        let process = Process()
-        process.executableURL = Bundle.main.url(forAuxiliaryExecutable: "mynas")
-        if config == nil {
-            process.currentDirectoryURL = Bundle.main.resourceURL!.appendingPathComponent("Example")
-        }
-        process.arguments = ["--config", config?.path ?? "mynas.conf"] + arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        try process.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let text = String(decoding: data, as: UTF8.self)
-        return (process.terminationStatus == 0, text.trimmingCharacters(in: .newlines))
-    }
-}
-
 private struct BackupPreview: View {
     private let pointer = ConfigPointer.standard
+    private let cli = CLI(
+        executable: Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/mynas"),
+        example: Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Example/mynas.conf")
+    )
     @State private var example = false
     @State private var config: URL?
-    @State private var action = Action.check
+    @State private var report = Report.latest
     @State private var output = ""
     @State private var success = false
     @State private var running = false
+    @State private var backupResult = false
+    @State private var confirm = false
     private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
 
-    private func pointerError(_ error: Error) {
+    private var isExample: Bool {
+        example || config?.resolvingSymlinksInPath().path == cli.example.resolvingSymlinksInPath().path
+    }
+
+    private func showError(_ error: Error) {
         config = nil
         success = false
-        output = "Cannot use \(pointer.file.path)\n\(error.localizedDescription)\n"
-            + "Choose a config file or use the default to reset the app setting."
+        backupResult = false
+        output = "\(error.localizedDescription)\nChoose a config file or use the default."
     }
 
     private func refresh() {
+        guard !running else { return }
         do {
-            config = example ? nil : try pointer.read()
-        } catch {
-            pointerError(error)
-            return
-        }
+            let path = try example ? cli.example : pointer.read()
+            config = path
+            run(path, backup: false)
+        } catch { showError(error) }
+    }
+
+    private func run(_ path: URL, backup: Bool) {
+        guard !running else { return }
         running = true
+        backupResult = backup
         Task {
             do {
-                let result = try await Task.detached { [action, config] in
-                    try action.run(config: config)
+                let result = try await Task.detached { [cli, report] in
+                    try backup ? cli.backup(config: path) : cli.report(report, config: path)
                 }.value
                 success = result.success
                 output = result.text
@@ -133,84 +119,102 @@ private struct BackupPreview: View {
         do {
             try pointer.save(url)
             refresh()
-        } catch {
-            pointerError(error)
-        }
+        } catch { showError(error) }
     }
 
     private func chooseConfig() {
         let panel = NSOpenPanel()
         panel.message = "Choose your main mynas.conf file"
         panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url {
-            select(url)
-        }
+        if panel.runModal() == .OK, let url = panel.url { select(url) }
+    }
+
+    private var status: String {
+        if backupResult { return success ? "Backup completed" : "Backup did not complete" }
+        return success ? report.rawValue : "\(report.rawValue) • Check output"
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 58, height: 58)
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Backup preview").font(.title.bold())
-                    Text("Check your setup without copying or deleting files.")
+                    Text("MyNas").font(.title.bold())
+                    Text(isExample ? "Example • Preview only" : "Manual backup of all active sources")
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button { confirm = true } label: {
+                    Label("Back up now", systemImage: "externaldrive.badge.plus")
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                .disabled(isExample || config == nil)
+                .alert("Back up all active sources now?", isPresented: $confirm) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Back up now") {
+                        if let config, !isExample { run(config, backup: true) }
+                    }
+                } message: {
+                    Text("Using \(config?.path ?? ""). This manual sync runs regardless of schedule or Wi-Fi. It can replace destination files and prune old versions. Schedule timers stay unchanged.")
+                }
             }
             HStack {
-                Label(example ? "Example configuration" : config?.path ?? "App settings",
-                      systemImage: "doc.text")
-                    .lineLimit(1).truncationMode(.middle)
-                    .help(example ? "Bundled example" : config?.path ?? pointer.file.path)
+                Label(config?.path ?? "App settings", systemImage: "doc.text")
+                    .lineLimit(1).truncationMode(.middle).help(config?.path ?? pointer.file.path)
                 Spacer()
                 if !example && config != pointer.defaultURL {
                     Button("Use default") { select(pointer.defaultURL) }
                 }
                 Button(example ? "Use saved config" : "Use example") {
                     example.toggle()
+                    if example && report.usesLog { report = .plan }
                     refresh()
                 }
                 Button("Choose config…", action: chooseConfig)
             }
-            .padding(12)
+            .padding(10)
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
             HStack {
-                Picker("View", selection: $action) {
-                    ForEach(Action.allCases, id: \.self) { Text($0.rawValue) }
-                }
-                .labelsHidden().pickerStyle(.segmented).fixedSize()
-                .onChange(of: action) { _ in
-                    if !running { refresh() }
+                ForEach(Report.allCases, id: \.self) { item in
+                    Button(item.rawValue) {
+                        report = item
+                        refresh()
+                    }
+                    .disabled(isExample && item.usesLog)
+                    .foregroundStyle(!backupResult && item == report ? Color.accentColor : Color.primary)
                 }
                 Spacer()
+                Button(action: refresh) { Image(systemName: "arrow.clockwise") }
+                    .help("Refresh report").keyboardShortcut("r")
+            }
+            HStack {
                 if running {
                     ProgressView().controlSize(.small)
+                    Text(backupResult ? "Backing up… Keep MyNas open." : "Reading \(report.rawValue)…")
                 } else {
-                    Label(success ? (action == .check ? "Checks passed" : "Plan ready") : "Check failed",
-                          systemImage: success ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(success ? Color.green : Color.red)
+                    Label(status, systemImage: success ? "doc.text" : "exclamationmark.triangle")
                 }
-                Button(action: refresh) { Image(systemName: "arrow.clockwise") }
-                    .help("Refresh").keyboardShortcut("r")
-            }
-            ScrollView {
-                Text(running ? "Reading settings…" : output)
-                    .font(.system(.body, design: .monospaced))
-                    .lineSpacing(5).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(14)
-            }
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-            HStack {
-                Label("Local preview only", systemImage: "lock")
                 Spacer()
-                Text("mynas \(version)  ·  Apple silicon")
+                Text("mynas \(version)").foregroundStyle(.secondary)
             }
-            .font(.callout).foregroundStyle(.secondary)
+            ScrollView([.horizontal, .vertical]) {
+                Text(running ? "" : output)
+                    .font(.system(.body, design: .monospaced))
+                    .lineSpacing(5).textSelection(.enabled).padding(14)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+            if !backupResult && report.usesLog {
+                Text("History comes from the shared backup log for this user, across configurations.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else if !backupResult && (report == .config || report == .doctor) {
+                Text("Review names, paths and network details before sharing.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         }
         .disabled(running)
-        .padding(24)
-        .frame(minWidth: 610, minHeight: 395)
+        .padding(22)
+        .frame(minWidth: 760, minHeight: 450)
         .onAppear(perform: refresh)
     }
 }

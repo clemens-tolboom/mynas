@@ -20,6 +20,19 @@ local first = handler
 spoon:start()
 assert(first == handler)
 local message = spoon.message
+local opened = 0
+hs.task = {new = function(program, done, args)
+    assert(program == "/usr/bin/open")
+    assert(#args == 1 and args[1] == os.getenv("HOME") .. "/Applications/mynas.app")
+    return {start = function()
+        opened = opened + 1
+        done(0)
+        return true
+    end}
+end}
+handler("mynas", {action="open", path="/other.app", args="backup --all"})
+handler("mynas", {action="backup"})
+assert(opened == 1 and not shown)
 handler("mynas", {})
 assert(shown:find("Notifications are working"))
 handler("mynas", {event="running", count="2"})

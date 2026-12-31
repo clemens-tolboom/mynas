@@ -1,9 +1,19 @@
-# Finder preview
+# MyNas for Mac
 
 Open **mynas.app** on an Apple silicon Mac running macOS 13 or later.
-Choose **Use example** to explore the bundled sample. **Check settings**
-validates the configuration. **Backup plan** shows what a sync would do.
-The app runs its own bundled CLI and never starts a live backup.
+Choose **Latest backup** or **History** to read the current user's shared log.
+**Configuration** shows the main settings and active profiles. **Diagnostics**
+runs `mynas doctor` in the app's environment. Select text to copy it.
+Review personal details before sharing.
+
+**Check settings** validates your setup. **Backup plan** previews a sync.
+After confirmation, **Back up now** runs `mynas backup --all` for the
+selected configuration. It can replace destination files and prune old
+versions. Manual backups ignore schedule and Wi-Fi rules and leave timers
+unchanged. Keep the app open until the result appears.
+
+**Use example** disables live backups. Opening or refreshing the app
+never starts a backup.
 
 ## Installation menu
 

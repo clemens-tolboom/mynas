@@ -15,6 +15,18 @@ pub fn run(command: Command, path: Option<PathBuf>) -> ExitCode {
         }
     };
     match command {
+        Command::Config => {
+            return match mynas_core::config::Settings::read(&path).and_then(|s| s.report()) {
+                Ok(text) => {
+                    println!("{text}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("Cannot display configuration: {e}");
+                    ExitCode::from(2)
+                }
+            };
+        }
         Command::Check => return diagnostics(doctor::check(&path), false, false),
         Command::Doctor { json, manifest } => {
             return diagnostics(
