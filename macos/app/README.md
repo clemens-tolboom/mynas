@@ -10,7 +10,9 @@ Review personal details before sharing.
 
 ## Bundled commands
 
-**Back up now** offers two choices. Both can replace destination files and
+**Back up due sources** follows schedule and network rules.
+**Force backup of all sources** ignores those rules and leaves timers unchanged.
+Each button asks for confirmation. Both can replace destination files and
 prune old versions. The app opens the selected script in Apple Terminal
 with `open --background --hide -a Terminal`. You can quit MyNas. Keep
 Terminal open until the backup finishes. If logging is enabled, refresh

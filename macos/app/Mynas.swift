@@ -72,7 +72,8 @@ private struct BackupPreview: View {
     @State private var success = false
     @State private var running = false
     @State private var backupResult = false
-    @State private var confirm = false
+    @State private var confirmScheduled = false
+    @State private var confirmForce = false
     private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
 
     private var isExample: Bool {
@@ -166,17 +167,25 @@ private struct BackupPreview: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button { confirm = true } label: {
-                    Label("Back up now", systemImage: "externaldrive.badge.plus")
+                Button("Force backup of all sources") { confirmForce = true }
+                    .controlSize(.large)
+                    .disabled(isExample || config == nil)
+                    .alert("Force backup of all active sources?", isPresented: $confirmForce) {
+                        Button("Cancel", role: .cancel) {}
+                        Button("Force backup", role: .destructive) { startBackup(.force) }
+                    } message: {
+                        Text("Using \(config?.path ?? ""). This ignores intervals and network rules and leaves schedule timers unchanged. It can replace destination files and prune old versions.")
+                    }
+                Button { confirmScheduled = true } label: {
+                    Label("Back up due sources", systemImage: "externaldrive.badge.plus")
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
                 .disabled(isExample || config == nil)
-                .alert("Which sources should Apple Terminal back up?", isPresented: $confirm) {
+                .alert("Back up due sources?", isPresented: $confirmScheduled) {
                     Button("Cancel", role: .cancel) {}
                     Button("Back up due sources") { startBackup(.scheduled) }
-                    Button("Force backup of all sources", role: .destructive) { startBackup(.force) }
                 } message: {
-                    Text("Using \(config?.path ?? ""). Due sources follow schedule and network rules. Force backup ignores both and leaves timers unchanged. Either sync can replace files and prune old versions.")
+                    Text("Using \(config?.path ?? ""). Only due sources run, subject to network rules. This can replace destination files and prune old versions.")
                 }
             }
             HStack {
