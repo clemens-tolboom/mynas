@@ -25,6 +25,9 @@ immediately, without the app's confirmation.
 | Backup.command | Run due sources with `schedule --run`. Requires scheduler settings and checks the network. |
 | Force Backup.command | Run `backup --all` regardless of schedule and Wi-Fi, leaving timers unchanged. |
 | Backup Report.command | Show the latest logged backup. |
+| History.command | List logged backup sessions with `summary --list`. |
+| Check Settings.command | Validate settings and excludes with `check`. |
+| Backup Plan.command | Preview all active sources with `backup --dry-run --all`. |
 | Diagnostics.command | Run `doctor`. |
 | Configuration.command | Show active settings. |
 

@@ -44,6 +44,8 @@ struct CLITests {
         for report in Report.allCases {
             let result = try cli.report(report, config: config)
             precondition(result.success, result.text)
+            if report == .plan { precondition(result.text.contains("rclone sync"), result.text) }
+            if report == .check { precondition(result.text.contains("ok      cloud/test"), result.text) }
         }
         do {
             _ = try cli.backupCommand(.scheduled, config: example)
@@ -83,6 +85,7 @@ struct CLITests {
         for report in [Report.latest, .history] {
             let result = try cli.report(report, config: config)
             precondition(result.success && result.text.contains("1 succeeded"), result.text)
+            if report == .history { precondition(result.text.hasPrefix("Session"), result.text) }
         }
         print("App reports and isolated backup passed")
     }

@@ -9,6 +9,17 @@ enum Report: String, CaseIterable {
     case plan = "Backup plan"
 
     var usesLog: Bool { self == .latest || self == .history }
+
+    var commandName: String {
+        switch self {
+        case .latest: "Backup Report"
+        case .history: "History"
+        case .config: "Configuration"
+        case .doctor: "Diagnostics"
+        case .check: "Check Settings"
+        case .plan: "Backup Plan"
+        }
+    }
 }
 
 struct CLI {
@@ -32,14 +43,7 @@ struct CLI {
     }
 
     func report(_ report: Report, config: URL) throws -> Result {
-        switch report {
-        case .latest: return try run(command("Backup Report"), [config.path])
-        case .config: return try run(command("Configuration"), [config.path])
-        case .doctor: return try run(command("Diagnostics"), [config.path])
-        case .history: return try run(executable, ["summary", "--list"])
-        case .check: return try run(executable, ["--config", config.path, "check"])
-        case .plan: return try run(executable, ["--config", config.path, "backup", "--dry-run", "--all"])
-        }
+        try run(command(report.commandName), [config.path])
     }
 
     func backupCommand(_ backup: Backup, config: URL) throws -> URL {
