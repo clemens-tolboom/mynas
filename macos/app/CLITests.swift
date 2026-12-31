@@ -38,6 +38,7 @@ struct CLITests {
         } catch CocoaError.fileReadNoPermission {}
         precondition(!files.fileExists(atPath: destination.path))
         let command = try cli.backupCommand(config: config)
+        precondition(CLI.terminalArguments(command) == ["--background", "--hide", "-a", "Terminal", command.path])
         let process = Process()
         process.executableURL = command
         process.environment = cli.environment

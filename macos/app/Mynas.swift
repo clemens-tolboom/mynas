@@ -120,10 +120,10 @@ private struct BackupPreview: View {
         backupResult = true
         Task {
             do {
-                try await cli.openBackup(config: config)
+                try await Task.detached { [cli] in try cli.openBackup(config: config) }.value
                 success = true
                 output = """
-                Check Apple Terminal for progress and the final result.
+                Open Apple Terminal to check progress and the final result.
                 You can quit MyNas. Keep the Terminal window open until the backup finishes.
 
                 If logging is enabled, select Latest backup to see the result.
@@ -173,7 +173,7 @@ private struct BackupPreview: View {
                 .disabled(isExample || config == nil)
                 .alert("Back up all active sources in Apple Terminal?", isPresented: $confirm) {
                     Button("Cancel", role: .cancel) {}
-                    Button("Open Terminal and back up", action: startBackup)
+                    Button("Back up in background", action: startBackup)
                 } message: {
                     Text("Terminal will run the bundled mynas backup --all using \(config?.path ?? ""). This manual sync ignores schedule and Wi-Fi rules. It can replace destination files and prune old versions. Schedule timers stay unchanged.")
                 }

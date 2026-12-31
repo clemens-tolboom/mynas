@@ -8,7 +8,9 @@ Review personal details before sharing.
 
 **Check settings** validates your setup. **Backup plan** previews a sync.
 After confirmation, **Back up now** opens a temporary `.command` file in
-Apple Terminal. It removes itself and runs the bundled `mynas backup --all`
+Apple Terminal with `open --background --hide -a Terminal`. This asks macOS
+to launch Terminal hidden and leave focus on MyNas. The temporary file
+removes itself and runs the bundled `mynas backup --all`
 with the selected configuration. It can replace destination files and prune old
 versions. Manual backups ignore schedule and Wi-Fi rules and leave timers
 unchanged. You can quit MyNas. Keep the Terminal window open until the

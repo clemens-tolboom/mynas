@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 enum Report: String, CaseIterable {
     case latest = "Latest backup"
@@ -65,18 +65,31 @@ struct CLI {
         }
     }
 
-    @MainActor
-    func openBackup(config: URL) async throws {
+    func openBackup(config: URL) throws {
         let command = try backupCommand(config: config)
-        let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
         do {
-            // Wait only for Launch Services to accept the document.
-            _ = try await NSWorkspace.shared.open([command], withApplicationAt: terminal,
-                                                  configuration: NSWorkspace.OpenConfiguration())
+            // Wait for open to deliver the document, never for Terminal to quit.
+            let launcher = Process()
+            launcher.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            launcher.arguments = Self.terminalArguments(command)
+            let errors = Pipe()
+            launcher.standardError = errors
+            try launcher.run()
+            let data = errors.fileHandleForReading.readDataToEndOfFile()
+            launcher.waitUntilExit()
+            guard launcher.terminationStatus == 0 else {
+                let detail = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                throw NSError(domain: "MyNas.Terminal", code: Int(launcher.terminationStatus),
+                              userInfo: [NSLocalizedDescriptionKey: detail.isEmpty ? "Could not open Apple Terminal." : detail])
+            }
         } catch {
             try? FileManager.default.removeItem(at: command.deletingLastPathComponent())
             throw error
         }
+    }
+
+    static func terminalArguments(_ command: URL) -> [String] {
+        ["--background", "--hide", "-a", "Terminal", command.path]
     }
 
     private func run(_ arguments: [String], config: URL) throws -> Result {
