@@ -65,7 +65,6 @@ private struct BackupPreview: View {
         executable: Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/mynas"),
         example: Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Example/mynas.conf")
     )
-    @State private var example = false
     @State private var config: URL?
     @State private var report = Report.latest
     @State private var output = ""
@@ -77,20 +76,20 @@ private struct BackupPreview: View {
     private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
 
     private var isExample: Bool {
-        example || config?.resolvingSymlinksInPath().path == cli.example.resolvingSymlinksInPath().path
+        config?.resolvingSymlinksInPath().path == cli.example.resolvingSymlinksInPath().path
     }
 
     private func showError(_ error: Error) {
         config = nil
         success = false
         backupResult = false
-        output = "\(error.localizedDescription)\nChoose a config file or use the default."
+        output = "Cannot read \(pointer.file.path)\n\(error.localizedDescription)"
     }
 
     private func refresh() {
         guard !running else { return }
         do {
-            let path = try example ? cli.example : pointer.read()
+            let path = try pointer.read()
             config = path
             readReport(path)
         } catch { showError(error) }
@@ -137,21 +136,6 @@ private struct BackupPreview: View {
         }
     }
 
-    private func select(_ url: URL) {
-        example = false
-        do {
-            try pointer.save(url)
-            refresh()
-        } catch { showError(error) }
-    }
-
-    private func chooseConfig() {
-        let panel = NSOpenPanel()
-        panel.message = "Choose your main mynas.conf file"
-        panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url { select(url) }
-    }
-
     private var status: String {
         if backupResult { return success ? "Sent to Apple Terminal" : "Could not open backup in Terminal" }
         return success ? report.rawValue : "\(report.rawValue) • Check output"
@@ -163,7 +147,8 @@ private struct BackupPreview: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("MyNas").font(.title.bold())
-                    Text(isExample ? "Example • Preview only" : "Scheduled and manual backups")
+                    Text(isExample ? "Example • Preview only" : config?.path ?? "Scheduled and manual backups")
+                        .lineLimit(1).truncationMode(.middle).help(config?.path ?? pointer.file.path)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -188,22 +173,6 @@ private struct BackupPreview: View {
                     Text("Using \(config?.path ?? ""). Only due sources run, subject to network rules. This can replace destination files and prune old versions.")
                 }
             }
-            HStack {
-                Label(config?.path ?? "App settings", systemImage: "doc.text")
-                    .lineLimit(1).truncationMode(.middle).help(config?.path ?? pointer.file.path)
-                Spacer()
-                if !example && config != pointer.defaultURL {
-                    Button("Use default") { select(pointer.defaultURL) }
-                }
-                Button(example ? "Use saved config" : "Use example") {
-                    example.toggle()
-                    if example && report.usesLog { report = .plan }
-                    refresh()
-                }
-                Button("Choose config…", action: chooseConfig)
-            }
-            .padding(10)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
             HStack {
                 ForEach(Report.allCases, id: \.self) { item in
                     Button(item.rawValue) {

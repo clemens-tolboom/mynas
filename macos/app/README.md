@@ -33,8 +33,7 @@ immediately, without the app's confirmation.
 | Diagnostics.command | Run `doctor`. |
 | Configuration.command | Show active settings. |
 
-**Use example** disables live backups. Opening or refreshing the app
-never starts a backup.
+Opening or refreshing the app never starts a backup.
 
 ## Installation menu
 
@@ -58,10 +57,8 @@ On first launch the app creates
 {"configPath": "~/.config/mynas/mynas.conf"}
 ```
 
-**Choose config…** remembers a different path for the app. **Use default**
-resets it. **Use example** temporarily previews a bundled example without
-changing the saved path. If your shell uses a custom XDG directory, choose
-that file in the app too.
+The window shows the active path below the app name. Previously saved
+configuration paths still apply.
 
 Removing the app or its preview.json leaves your CLI settings, source
 folders and rclone credentials intact. The app recreates a missing pointer
