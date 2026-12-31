@@ -5,6 +5,19 @@ Choose **Use example** to explore the bundled sample. **Check settings**
 validates the configuration. **Backup plan** shows what a sync would do.
 The app runs its own bundled CLI and never starts a live backup.
 
+## Installation menu
+
+- **Use App Mode** links `~/.local/bin/mynas` to the CLI in
+  `~/Applications/mynas.app`. Replace the app in place to update it.
+- **Use CLI Mode** copies linked components into your home folder.
+  You can then remove the app. Existing standalone copies stay in place.
+- **Update CLI Installation** replaces older standalone copies with
+  newer bundled versions. It leaves links and newer versions alone.
+
+Both modes can install the optional Spoon at `~/.hammerspoon/Spoons/MyNas.spoon`.
+Follow its README to enable alerts. Reload Hammerspoon after updates.
+Replaced items are saved under `~/Library/Application Support/mynas/Backups/`.
+
 ## Saved configuration
 
 On first launch the app creates

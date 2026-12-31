@@ -336,6 +336,8 @@ impl Report {
     fn installation(&mut self) {
         if let Ok(exe) = env::current_exe() {
             self.add(Pass, "executable", exe.display(), "running");
+            // macOS can return the symlink used to launch the process.
+            let exe = exe.canonicalize().unwrap_or(exe);
             if let Some(home) = env::home_dir() {
                 let installed = home.join(".local/bin/mynas");
                 let same = installed.canonicalize().is_ok_and(|p| p == exe);

@@ -8,6 +8,54 @@ struct Mynas: App {
         }
         .defaultSize(width: 720, height: 465)
         .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandMenu("Installation") {
+                Button("Use App Mode…") { install(.app) }
+                Button("Use CLI Mode…") { install(.standalone) }
+                Button("Update CLI Installation…") { install(.update) }
+            }
+        }
+    }
+
+    @MainActor
+    private func install(_ action: Installation.Action) {
+        let manager = Installation(home: FileManager.default.homeDirectoryForCurrentUser,
+                                   bundle: Bundle.main.bundleURL)
+        do {
+            let cli = try manager.mode(.cli)
+            let spoon = try manager.mode(.spoon)
+            let prompt = NSAlert()
+            prompt.messageText = action.rawValue
+            let detail: String
+            switch action {
+            case .app: detail = "Link installed components to ~/Applications/mynas.app."
+            case .standalone: detail = "Copy linked components so they work without this app."
+            case .update: detail = "Update only older standalone copies."
+            }
+            prompt.informativeText = """
+            ~/.local/bin/mynas — \(cli.rawValue)
+            ~/.hammerspoon/Spoons/MyNas.spoon — \(spoon.rawValue)
+
+            \(detail) Replaced items will be backed up. Version checks run mynas --version.
+            """
+            if spoon == .missing && action != .update {
+                prompt.showsSuppressionButton = true
+                prompt.suppressionButton?.title = "Also install the Hammerspoon Spoon"
+            }
+            prompt.addButton(withTitle: "Continue")
+            prompt.addButton(withTitle: "Cancel")
+            guard prompt.runModal() == .alertFirstButtonReturn else { return }
+            let backup = try manager.apply(action, installSpoon: prompt.suppressionButton?.state == .on)
+            let result = NSAlert()
+            result.messageText = "Installation checked"
+            result.informativeText = """
+            mynas — \(try manager.mode(.cli).rawValue)
+            MyNas.spoon — \(try manager.mode(.spoon).rawValue)
+            """ + (backup.map { "\n\nPrevious files saved in \($0.path)" } ?? "")
+            result.runModal()
+        } catch {
+            NSAlert(error: error).runModal()
+        }
     }
 }
 

@@ -425,6 +425,35 @@ fn offline_schedule_and_doctor() {
     h.run("schedule --ssid Home --ssid Away", 2);
 }
 
+#[cfg(unix)]
+#[test]
+fn doctor_recognizes_a_symlinked_installation() {
+    let h = Home::new("linked-cli");
+    let bin = h.0.join(".local/bin");
+    fs::create_dir_all(&bin).unwrap();
+    let link = bin.join("mynas");
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_mynas"), &link).unwrap();
+    let output = Command::new(link)
+        .env_clear()
+        .env("HOME", &h.0)
+        .env("PATH", bin)
+        .env("XDG_CONFIG_HOME", h.0.join("settings"))
+        .args(["doctor", "--json"])
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    for name in ["installation", "path"] {
+        assert!(
+            report["findings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|f| { f["component"] == name && f["level"] == "ok" }),
+            "{report}"
+        );
+    }
+}
+
 #[test]
 fn doctor_checks_ssh_files_without_printing_secrets() {
     let h = Home::new("ssh");

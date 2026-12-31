@@ -1,4 +1,4 @@
-"""Build the Apple silicon CLI archive and a separate, read-only Finder app."""
+"""Build the Apple silicon CLI archive and Finder app."""
 
 import gzip
 import hashlib
@@ -148,6 +148,8 @@ def app_bundle(folder: Path, app: Path) -> None:
     for item in ("LICENSES", "config"):
         shutil.copytree(folder / item, resources / item)
     shutil.copyfile(APP / "README.md", resources / "README.md")
+    shutil.copyfile(folder / "release.json", resources / "release.json")
+    shutil.copytree(ROOT / "macos/hammerspoon/MyNas.spoon", resources / "MyNas.spoon")
     shutil.copy(folder / "mynas", mac / "mynas")
     plist = {
         "CFBundleExecutable": "MynasPreview",
@@ -168,10 +170,12 @@ def app_bundle(folder: Path, app: Path) -> None:
         "arm64-apple-macosx13.0",
         "-parse-as-library",
         APP / "ConfigPointer.swift",
+        APP / "Installation.swift",
     ]
-    tests = app.parent / "ConfigPointerTests"
-    subprocess.run([*swift, APP / "ConfigPointerTests.swift", "-o", tests], check=True)
-    subprocess.run([tests], check=True)
+    for name in ("ConfigPointerTests", "InstallationTests"):
+        tests = app.parent / name
+        subprocess.run([*swift, APP / f"{name}.swift", "-o", tests], check=True)
+        subprocess.run([tests], check=True)
     icons = app.parent / "Mynas.iconset"
     icons.mkdir()
     subprocess.run(["swift", *cache, APP / "Icon.swift", icons], check=True)
