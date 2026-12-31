@@ -149,6 +149,7 @@ def app_bundle(folder: Path, app: Path) -> None:
         shutil.copytree(folder / item, resources / item)
     shutil.copyfile(APP / "README.md", resources / "README.md")
     shutil.copyfile(folder / "release.json", resources / "release.json")
+    shutil.copytree(APP / "Commands", resources / "Commands")
     shutil.copytree(ROOT / "macos/hammerspoon/MyNas.spoon", resources / "MyNas.spoon")
     shutil.copy(folder / "mynas", mac / "mynas")
     plist = {

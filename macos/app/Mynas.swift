@@ -114,13 +114,13 @@ private struct BackupPreview: View {
         }
     }
 
-    private func startBackup() {
+    private func startBackup(_ backup: CLI.Backup) {
         guard !running, !isExample, let config else { return }
         running = true
         backupResult = true
         Task {
             do {
-                try await Task.detached { [cli] in try cli.openBackup(config: config) }.value
+                try await Task.detached { [cli] in try cli.openBackup(backup, config: config) }.value
                 success = true
                 output = """
                 Open Apple Terminal to check progress and the final result.
@@ -162,7 +162,7 @@ private struct BackupPreview: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("MyNas").font(.title.bold())
-                    Text(isExample ? "Example • Preview only" : "Manual backup of all active sources")
+                    Text(isExample ? "Example • Preview only" : "Scheduled and manual backups")
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -171,11 +171,12 @@ private struct BackupPreview: View {
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
                 .disabled(isExample || config == nil)
-                .alert("Back up all active sources in Apple Terminal?", isPresented: $confirm) {
+                .alert("Which sources should Apple Terminal back up?", isPresented: $confirm) {
                     Button("Cancel", role: .cancel) {}
-                    Button("Back up in background", action: startBackup)
+                    Button("Back up due sources") { startBackup(.scheduled) }
+                    Button("Force backup of all sources", role: .destructive) { startBackup(.force) }
                 } message: {
-                    Text("Terminal will run the bundled mynas backup --all using \(config?.path ?? ""). This manual sync ignores schedule and Wi-Fi rules. It can replace destination files and prune old versions. Schedule timers stay unchanged.")
+                    Text("Using \(config?.path ?? ""). Due sources follow schedule and network rules. Force backup ignores both and leaves timers unchanged. Either sync can replace files and prune old versions.")
                 }
             }
             HStack {

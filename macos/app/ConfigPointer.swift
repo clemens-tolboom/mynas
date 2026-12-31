@@ -1,6 +1,6 @@
 import Foundation
 
-/// Only the preview reads this file. The CLI owns its own default lookup.
+/// The app and its bundled commands share this selection. The CLI owns its own default lookup.
 struct ConfigPointer {
     let file: URL
     let home: URL

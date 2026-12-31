@@ -7,15 +7,26 @@ runs `mynas doctor` in the app's environment. Select text to copy it.
 Review personal details before sharing.
 
 **Check settings** validates your setup. **Backup plan** previews a sync.
-After confirmation, **Back up now** opens a temporary `.command` file in
-Apple Terminal with `open --background --hide -a Terminal`. This asks macOS
-to launch Terminal hidden and leave focus on MyNas. The temporary file
-removes itself and runs the bundled `mynas backup --all`
-with the selected configuration. It can replace destination files and prune old
-versions. Manual backups ignore schedule and Wi-Fi rules and leave timers
-unchanged. You can quit MyNas. Keep the Terminal window open until the
-backup finishes. Terminal shows the result. If logging is enabled, refresh
-**Latest backup** to read the report from the same user state directory.
+
+## Bundled commands
+
+**Back up now** offers two choices. Both can replace destination files and
+prune old versions. The app opens the selected script in Apple Terminal
+with `open --background --hide -a Terminal`. You can quit MyNas. Keep
+Terminal open until the backup finishes. If logging is enabled, refresh
+**Latest backup** to see the result.
+
+The files in `Contents/Resources/Commands/` use the bundled CLI and the
+app's saved configuration. Opening a backup script directly runs it
+immediately, without the app's confirmation.
+
+| File | Action |
+|---|---|
+| Backup.command | Run due sources with `schedule --run`. Requires scheduler settings and checks the network. |
+| Force Backup.command | Run `backup --all` regardless of schedule and Wi-Fi, leaving timers unchanged. |
+| Backup Report.command | Show the latest logged backup. |
+| Diagnostics.command | Run `doctor`. |
+| Configuration.command | Show active settings. |
 
 **Use example** disables live backups. Opening or refreshing the app
 never starts a backup.

@@ -8,17 +8,6 @@ enum Report: String, CaseIterable {
     case check = "Check settings"
     case plan = "Backup plan"
 
-    var arguments: [String] {
-        switch self {
-        case .latest: ["summary"]
-        case .history: ["summary", "--list"]
-        case .config: ["config"]
-        case .doctor: ["doctor"]
-        case .check: ["check"]
-        case .plan: ["backup", "--dry-run", "--all"]
-        }
-    }
-
     var usesLog: Bool { self == .latest || self == .history }
 }
 
@@ -32,59 +21,50 @@ struct CLI {
         let text: String
     }
 
-    func report(_ report: Report, config: URL) throws -> Result {
-        try run(report.arguments, config: config)
+    enum Backup: String {
+        case scheduled = "Backup"
+        case force = "Force Backup"
     }
 
-    func backupCommand(config: URL) throws -> URL {
+    private func command(_ name: String) -> URL {
+        executable.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/Commands/\(name).command")
+    }
+
+    func report(_ report: Report, config: URL) throws -> Result {
+        switch report {
+        case .latest: return try run(command("Backup Report"), [config.path])
+        case .config: return try run(command("Configuration"), [config.path])
+        case .doctor: return try run(command("Diagnostics"), [config.path])
+        case .history: return try run(executable, ["summary", "--list"])
+        case .check: return try run(executable, ["--config", config.path, "check"])
+        case .plan: return try run(executable, ["--config", config.path, "backup", "--dry-run", "--all"])
+        }
+    }
+
+    func backupCommand(_ backup: Backup, config: URL) throws -> URL {
         guard config.resolvingSymlinksInPath().path != example.resolvingSymlinksInPath().path else {
             throw CocoaError(.fileReadNoPermission)
         }
-        func quote(_ path: String) -> String {
-            "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        let script = command(backup.rawValue)
+        guard FileManager.default.isExecutableFile(atPath: script.path) else {
+            throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: script.path])
         }
-        let files = FileManager.default
-        let directory = files.temporaryDirectory.appendingPathComponent("MyNas-\(UUID().uuidString)")
-        try files.createDirectory(at: directory, withIntermediateDirectories: false,
-                                  attributes: [.posixPermissions: 0o700])
-        let command = directory.appendingPathComponent("MyNas Backup.command")
-        let script = """
-        #!/bin/sh
-        /bin/rm -f "$0" || exit 1
-        /bin/rmdir \(quote(directory.path))
-        exec \(quote(executable.path)) --config \(quote(config.path)) backup --all
-
-        """
-        do {
-            try Data(script.utf8).write(to: command, options: .withoutOverwriting)
-            try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: command.path)
-            return command
-        } catch {
-            try? files.removeItem(at: directory)
-            throw error
-        }
+        return script
     }
 
-    func openBackup(config: URL) throws {
-        let command = try backupCommand(config: config)
-        do {
-            // Wait for open to deliver the document, never for Terminal to quit.
-            let launcher = Process()
-            launcher.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-            launcher.arguments = Self.terminalArguments(command)
-            let errors = Pipe()
-            launcher.standardError = errors
-            try launcher.run()
-            let data = errors.fileHandleForReading.readDataToEndOfFile()
-            launcher.waitUntilExit()
-            guard launcher.terminationStatus == 0 else {
-                let detail = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-                throw NSError(domain: "MyNas.Terminal", code: Int(launcher.terminationStatus),
-                              userInfo: [NSLocalizedDescriptionKey: detail.isEmpty ? "Could not open Apple Terminal." : detail])
-            }
-        } catch {
-            try? FileManager.default.removeItem(at: command.deletingLastPathComponent())
-            throw error
+    func openBackup(_ backup: Backup, config: URL) throws {
+        guard try ConfigPointer.standard.read().path == config.path else {
+            throw NSError(domain: "MyNas.Config", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "The saved configuration changed. Refresh before backing up."
+            ])
+        }
+        let script = try backupCommand(backup, config: config)
+        let result = try run(URL(fileURLWithPath: "/usr/bin/open"), Self.terminalArguments(script))
+        if !result.success {
+            throw NSError(domain: "MyNas.Terminal", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: result.text.isEmpty ? "Could not open Apple Terminal." : result.text
+            ])
         }
     }
 
@@ -92,11 +72,11 @@ struct CLI {
         ["--background", "--hide", "-a", "Terminal", command.path]
     }
 
-    private func run(_ arguments: [String], config: URL) throws -> Result {
+    private func run(_ program: URL, _ arguments: [String]) throws -> Result {
         let process = Process()
-        process.executableURL = executable
+        process.executableURL = program
         if let environment { process.environment = environment }
-        process.arguments = ["--config", config.path] + arguments
+        process.arguments = arguments
         process.standardInput = FileHandle.nullDevice
         let pipe = Pipe()
         process.standardOutput = pipe
