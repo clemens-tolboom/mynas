@@ -246,7 +246,9 @@ If macOS hides the name, a live run skips Wi-Fi. On a fixed machine,
 Linux uses `ip` and `nmcli` to identify the network.
 
 Each successful scheduled backup starts its own interval, normally one
-hour for devices and 24 hours for cloud accounts. Failed sources stay due.
+hour for devices and 24 hours for cloud accounts. The scheduler records
+each success before starting the next source. If a run is interrupted,
+completed sources keep their intervals. Failed and unfinished sources stay due.
 Manual backups share the transfer lock and leave schedule timers alone.
 Lock files remain on disk. The OS releases the locks when the holder exits.
 

@@ -70,5 +70,67 @@ pub(super) fn check(parent: &Fixture) -> Result<()> {
     assert!(first.is_file());
     assert_eq!(fs::read_to_string(device.join("current/data"))?, "device");
     assert!(fixture.command(&run, 0)?.contains("no sources due"));
+    interrupted_run(&fixture)?;
+    Ok(())
+}
+
+fn interrupted_run(fixture: &Fixture) -> Result<()> {
+    use std::path::Path;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    let root = &fixture.0;
+    let state = root.join("state/mynas");
+    let first = state.join("scheduled-success-device-test");
+    let second = state.join("scheduled-success-cloud-second");
+    let log = state.join("mynas.log");
+    for path in [&first, &second, &log] {
+        fs::remove_file(path)?;
+    }
+
+    // Block the second source on its profile so the first has definitely finished.
+    let profile = root.join("cloud/second/config.conf");
+    fs::rename(&profile, profile.with_extension("saved"))?;
+    assert!(Command::new("mkfifo").arg(&profile).status()?.success());
+    let mut child = fixture
+        .isolated(Path::new(env!("CARGO_BIN_EXE_mynas")))
+        .env("PATH", root.join("bin"))
+        .args(["--config", "mynas.conf", "schedule", "--run"])
+        .spawn()?;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let reached_second = loop {
+        if fs::read_to_string(&log)
+            .is_ok_and(|s| s.contains("backup sync started for cloud/second"))
+        {
+            break true;
+        }
+        if Instant::now() >= deadline || child.try_wait()?.is_some() {
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    child.kill()?;
+    child.wait()?;
+    assert!(reached_second, "scheduler did not reach the second source");
+    assert!(first.is_file(), "lost the completed source's interval");
+    assert!(!second.exists());
+    fs::remove_file(&profile)?;
+    fs::rename(profile.with_extension("saved"), profile)?;
+    let completed = first.metadata()?.modified()?;
+    fixture.command(&["backup", "--all"], 0)?;
+    assert_eq!(first.metadata()?.modified()?, completed);
+    assert!(!second.exists(), "manual sync started a schedule interval");
+
+    // Recording a scheduled success must also work without the session log.
+    let config = root.join("mynas.conf");
+    let settings = fs::read_to_string(&config)?;
+    fs::write(
+        config,
+        settings.replace("LOG_ENABLED=true", "LOG_ENABLED=false"),
+    )?;
+    let retry = fixture.command(&["schedule", "--run"], 0)?;
+    assert!(retry.contains("Starting backup for 1 source"));
+    assert_eq!(first.metadata()?.modified()?, completed);
+    assert!(second.is_file());
     Ok(())
 }

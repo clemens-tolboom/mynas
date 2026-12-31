@@ -291,19 +291,16 @@ mod execution {
             };
             self.probe(rc)?;
             started(due.len());
-            let (reports, session) = rc.scheduled_sync(&selected, &guard)?;
-            for row in &session.rows {
-                if let Some(stop) = &row.stop
-                    && !row.failed
-                {
-                    let stamp = plan
-                        .iter()
-                        .find(|d| d.id == row.name)
-                        .ok_or("unexpected source in session")?;
-                    let file = open_state_file(&stamp.stamp)?;
-                    file.set_modified(SystemTime::from(stop.timestamp()))?;
-                }
-            }
+            // A later source may hang or be interrupted. Persist each success before starting it.
+            let (reports, session) = rc.scheduled_sync(&selected, &guard, |name, stop| {
+                let source = plan
+                    .iter()
+                    .find(|d| d.id == name)
+                    .ok_or("unexpected source in session")?;
+                let file = open_state_file(source.stamp())?;
+                file.set_modified(SystemTime::from(stop.timestamp()))?;
+                Ok(())
+            })?;
             Ok(Outcome::Completed { reports, session })
         }
     }

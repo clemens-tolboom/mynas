@@ -124,15 +124,16 @@ impl Rclone {
             Action::Sync => Some(transfer_lock()?),
             Action::List | Action::Search(_) => None,
         };
-        self.execute(cfg, action)
+        self.execute(cfg, action, |_, _| Ok(()))
     }
 
     pub(crate) fn scheduled_sync(
         &mut self,
         cfg: &Config,
         _guard: &TransferGuard,
+        on_success: impl FnMut(&str, &Zoned) -> Result<()>,
     ) -> Result<(Vec<Report>, Session)> {
-        let (reports, session) = self.execute(cfg, Action::Sync)?;
+        let (reports, session) = self.execute(cfg, Action::Sync, on_success)?;
         Ok((reports, session.ok_or("missing sync session")?))
     }
 
@@ -140,6 +141,7 @@ impl Rclone {
         &mut self,
         cfg: &Config,
         action: Action<'_>,
+        on_success: impl FnMut(&str, &Zoned) -> Result<()>,
     ) -> Result<(Vec<Report>, Option<Session>)> {
         let log = cfg.log_enabled.then(Log::open).transpose()?;
         let level = match cfg.log_verbosity {
@@ -151,12 +153,12 @@ impl Rclone {
         // Set the effective level once, before any source or history operations.
         self.rpc("options/set", &json!({"main": {"LogLevel": level}}))?;
         let Some(log) = log else {
-            return self.run_sources(cfg, action, None);
+            return self.run_sources(cfg, action, None, on_success);
         };
         // The native handler duplicates this descriptor synchronously. Always
         // detach it, even when writing a source's outcome failed.
         self.rpc("mynas/log", &json!({"fd": log.file.as_raw_fd()}))?;
-        let reports = self.run_sources(cfg, action, Some(log));
+        let reports = self.run_sources(cfg, action, Some(log), on_success);
         self.rpc("mynas/log", &json!({}))?;
         reports
     }
@@ -166,6 +168,7 @@ impl Rclone {
         cfg: &Config,
         action: Action<'_>,
         mut log: Option<Log>,
+        mut on_success: impl FnMut(&str, &Zoned) -> Result<()>,
     ) -> Result<(Vec<Report>, Option<Session>)> {
         let mut reports = Vec::new();
         let verb = action.name();
@@ -199,11 +202,14 @@ impl Rclone {
                 s.finish_source(name, &stop, result.is_err());
             }
             match &result {
-                Ok(_) => Log::at(
-                    &mut log,
-                    &stop,
-                    format_args!("{tag}backup {verb} finished (exit=0) for {name}"),
-                )?,
+                Ok(_) => {
+                    on_success(name, &stop)?;
+                    Log::at(
+                        &mut log,
+                        &stop,
+                        format_args!("{tag}backup {verb} finished (exit=0) for {name}"),
+                    )?;
+                }
                 Err(error) => Log::at(
                     &mut log,
                     &stop,
