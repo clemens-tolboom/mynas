@@ -8,6 +8,7 @@ struct Mynas: App {
         }
         .defaultSize(width: 860, height: 560)
         .windowStyle(.hiddenTitleBar)
+        #if !GUI_TEST
         .commands {
             CommandMenu("Installation") {
                 Button("Use App Mode…") { install(.app) }
@@ -15,6 +16,7 @@ struct Mynas: App {
                 Button("Update CLI Installation…") { install(.update) }
             }
         }
+        #endif
     }
 
     @MainActor
@@ -60,11 +62,16 @@ struct Mynas: App {
 }
 
 private struct BackupPreview: View {
+    #if GUI_TEST
+    private let pointer = GUIFixture()
+    private let cli = GUIFixture()
+    #else
     private let pointer = ConfigPointer.standard
     private let cli = CLI(
         executable: Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/mynas"),
         example: Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Example/mynas.conf")
     )
+    #endif
     @State private var config: URL?
     @State private var report = Report.latest
     @FocusState private var focusedReport: Report?
@@ -183,6 +190,9 @@ private struct BackupPreview: View {
                         refresh()
                     }
                     .focused($focusedReport, equals: item)
+                    #if GUI_TEST
+                    .background(ReportTarget(report: item))
+                    #endif
                     .disabled(isExample && item.usesLog)
                     .accessibilityAddTraits(!backupResult && item == report ? .isSelected : [])
                     .overlay {
@@ -194,8 +204,6 @@ private struct BackupPreview: View {
                     }
                 }
                 Spacer()
-                Button(action: refresh) { Image(systemName: "arrow.clockwise") }
-                    .help("Refresh report").keyboardShortcut("r")
             }
             HStack {
                 if running {
@@ -229,5 +237,10 @@ private struct BackupPreview: View {
             focusedReport = report
             refresh()
         }
+        #if GUI_TEST
+        .task {
+            await GUITests.run { (report, focusedReport, running, output) }
+        }
+        #endif
     }
 }

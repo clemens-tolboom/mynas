@@ -7,6 +7,7 @@ runs `mynas doctor` in the app's environment. Select text to copy it.
 Review personal details before sharing.
 
 **Check settings** validates your setup. **Backup plan** previews a sync.
+Click any report button again to refresh its contents.
 
 ## Bundled commands
 

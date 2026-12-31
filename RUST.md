@@ -37,6 +37,12 @@ Run `pixi run build` on x86-64 Linux or Apple silicon macOS. Pixi runs
 `dist/mynas`. For the [macOS CLI archive](macos/cli/README.md) and
 [Finder app](macos/app/README.md), use `pixi run package-macos`.
 
+On a Mac with a desktop session, run `pixi run test-gui` to check the
+report buttons. It briefly brings a test window to the foreground, checks
+startup focus, then clicks each report twice to verify selection, focus
+and refresh. It uses dummy reports and cannot launch backups. Leave the
+window in front until it closes. This test runs separately from `pixi run check`.
+
 ## Build librclone
 
 The full Rust CLI links rclone into the executable. Build the library

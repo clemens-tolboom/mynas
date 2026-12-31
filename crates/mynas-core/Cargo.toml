@@ -1,6 +1,6 @@
 [package]
 name = "mynas-core"
-version = "0.1.61"
+version = "0.1.62"
 edition.workspace = true
 
 [features]
