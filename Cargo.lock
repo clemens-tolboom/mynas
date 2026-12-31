@@ -47,7 +47,7 @@ checksum = "6b947ae49db0d222b1dbc6b113ce7248a3fc3a6ca21b696717bfc000ba4484d8"
 
 [[package]]
 name = "mynas-cli"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "jiff",
  "mynas-core",
@@ -56,7 +56,7 @@ dependencies = [
 
 [[package]]
 name = "mynas-core"
-version = "0.1.60"
+version = "0.1.61"
 dependencies = [
  "jiff",
  "serde_json",

@@ -67,6 +67,7 @@ private struct BackupPreview: View {
     )
     @State private var config: URL?
     @State private var report = Report.latest
+    @FocusState private var focusedReport: Report?
     @State private var output = ""
     @State private var success = false
     @State private var running = false
@@ -154,7 +155,7 @@ private struct BackupPreview: View {
                 Spacer()
                 Button("Force backup of all sources") { confirmForce = true }
                     .controlSize(.large)
-                    .disabled(isExample || config == nil)
+                    .disabled(running || isExample || config == nil)
                     .alert("Force backup of all active sources?", isPresented: $confirmForce) {
                         Button("Cancel", role: .cancel) {}
                         Button("Force backup", role: .destructive) { startBackup(.force) }
@@ -165,7 +166,7 @@ private struct BackupPreview: View {
                     Label("Back up due sources", systemImage: "externaldrive.badge.plus")
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
-                .disabled(isExample || config == nil)
+                .disabled(running || isExample || config == nil)
                 .alert("Back up due sources?", isPresented: $confirmScheduled) {
                     Button("Cancel", role: .cancel) {}
                     Button("Back up due sources") { startBackup(.scheduled) }
@@ -176,11 +177,21 @@ private struct BackupPreview: View {
             HStack {
                 ForEach(Report.allCases, id: \.self) { item in
                     Button(item.rawValue) {
+                        guard !running else { return }
+                        focusedReport = item
                         report = item
                         refresh()
                     }
+                    .focused($focusedReport, equals: item)
                     .disabled(isExample && item.usesLog)
-                    .foregroundStyle(!backupResult && item == report ? Color.accentColor : Color.primary)
+                    .accessibilityAddTraits(!backupResult && item == report ? .isSelected : [])
+                    .overlay {
+                        if !backupResult && item == report {
+                            RoundedRectangle(cornerRadius: 5)
+                                .strokeBorder(Color.accentColor, lineWidth: 2)
+                                .allowsHitTesting(false)
+                        }
+                    }
                 }
                 Spacer()
                 Button(action: refresh) { Image(systemName: "arrow.clockwise") }
@@ -211,9 +222,12 @@ private struct BackupPreview: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
         }
-        .disabled(running)
+        .allowsHitTesting(!running)
         .padding(22)
         .frame(minWidth: 760, minHeight: 450)
-        .onAppear(perform: refresh)
+        .onAppear {
+            focusedReport = report
+            refresh()
+        }
     }
 }
