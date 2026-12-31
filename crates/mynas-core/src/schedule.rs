@@ -186,7 +186,8 @@ mod execution {
     use super::*;
     use crate::{
         Rclone,
-        run::{Report, TransferBusy, open_state_file, transfer_lock},
+        logging::open_state_file,
+        run::{Report, TransferBusy, transfer_lock},
         summary::Session,
     };
     use serde_json::json;

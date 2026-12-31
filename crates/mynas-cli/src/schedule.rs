@@ -60,25 +60,30 @@ pub fn parse(args: &mut impl Iterator<Item = String>) -> Result<Command, String>
 }
 
 #[cfg(target_os = "macos")]
-fn notify(event: &str) {
-    if std::env::home_dir()
+fn notify(cfg: &Config, event: &str) {
+    if !std::env::home_dir()
         .is_some_and(|p| p.join(".hammerspoon/Spoons/MyNas.spoon/init.lua").is_file())
     {
-        let result = std::process::Command::new("/usr/bin/open")
-            .args([
-                "-g",
-                "-b",
-                "org.hammerspoon.Hammerspoon",
-                &format!("hammerspoon://mynas?event={event}"),
-            ])
-            .status();
-        if !result.is_ok_and(|s| s.success()) {
-            eprintln!("Could not notify Hammerspoon");
-        }
+        return;
+    }
+    let url = format!("hammerspoon://mynas?event={event}");
+    let result = std::process::Command::new("/usr/bin/open")
+        .args(["--background", "-b", "org.hammerspoon.Hammerspoon", &url])
+        .status();
+    let error = match result {
+        Ok(exit) if exit.success() => None,
+        Ok(exit) => Some(format!("open failed ({exit})")),
+        Err(error) => Some(format!("open failed ({error})")),
+    };
+    if let Err(error) = cfg.log_notification(&url, error.as_deref().unwrap_or("open accepted")) {
+        eprintln!("Could not log notification: {error}");
+    }
+    if let Some(error) = error {
+        eprintln!("Could not notify Hammerspoon: {error}");
     }
 }
 #[cfg(not(target_os = "macos"))]
-fn notify(_: &str) {}
+fn notify(_: &Config, _: &str) {}
 
 pub fn run(cfg: &Config, config: &Path, opts: Options) -> ExitCode {
     match once(cfg, config, opts) {
@@ -89,7 +94,7 @@ pub fn run(cfg: &Config, config: &Path, opts: Options) -> ExitCode {
             let nas_error = e.is::<mynas_core::schedule::ProbeError>();
             #[cfg(not(feature = "librclone"))]
             let nas_error = false;
-            notify(if nas_error { "nas" } else { "error" });
+            notify(cfg, if nas_error { "nas" } else { "error" });
             ExitCode::from(2)
         }
     }
@@ -129,9 +134,9 @@ fn once(cfg: &Config, config: &Path, opts: Options) -> ResultCode {
             crate::local::preview(&cfg.select(&due)?)
         };
         if code == ExitCode::SUCCESS {
-            notify(&format!("preview&count={}", due.len()));
+            notify(cfg, &format!("preview&count={}", due.len()));
         } else {
-            notify("preview_failed");
+            notify(cfg, "preview_failed");
         }
         return Ok(code);
     }
@@ -169,7 +174,7 @@ fn live(cfg: &Config, schedule: &Schedule, mode: Mode, count: usize) -> ResultCo
         schedule.run(cfg, &mut rc, &network, |n| {
             started = Instant::now();
             println!("[OK] Starting backup for {n} source(s)");
-            notify(&format!("running&count={n}"));
+            notify(cfg, &format!("running&count={n}"));
         })?
     };
     if let Outcome::Checked { busy, .. } = &outcome {
@@ -188,7 +193,7 @@ fn live(cfg: &Config, schedule: &Schedule, mode: Mode, count: usize) -> ResultCo
         }
         Outcome::Idle => ("idle", "no sources due"),
         Outcome::Checked { .. } => {
-            notify(&format!("check&count={count}"));
+            notify(cfg, &format!("check&count={count}"));
             return Ok(ExitCode::SUCCESS);
         }
         Outcome::Completed { reports, session } => {
@@ -198,11 +203,14 @@ fn live(cfg: &Config, schedule: &Schedule, mode: Mode, count: usize) -> ResultCo
             } else {
                 "failed"
             };
-            notify(&format!(
-                "{event}&count={}&ok={ok}&seconds={}",
-                reports.len(),
-                started.elapsed().as_secs()
-            ));
+            notify(
+                cfg,
+                &format!(
+                    "{event}&count={}&ok={ok}&seconds={}",
+                    reports.len(),
+                    started.elapsed().as_secs()
+                ),
+            );
             return crate::live::render(
                 cfg,
                 crate::args::Backup::Sync,
@@ -213,6 +221,6 @@ fn live(cfg: &Config, schedule: &Schedule, mode: Mode, count: usize) -> ResultCo
         }
     };
     println!("[SKIP] {reason}");
-    notify(event);
+    notify(cfg, event);
     Ok(ExitCode::SUCCESS)
 }

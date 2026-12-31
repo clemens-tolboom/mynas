@@ -1,17 +1,15 @@
 //! Sequential source execution, post-sync retention and per-user outcome logging.
 use crate::Rclone;
 use crate::config::Config;
+use crate::logging::{open_state_file, write_line};
 use crate::plan::{log_path, state_dir};
 use crate::sources::Source;
-use crate::summary::{STAMP, Session};
+use crate::summary::Session;
 use jiff::Zoned;
 use serde_json::json;
 use std::fmt;
-use std::fs::{DirBuilder, File, TryLockError};
-use std::io::Write;
+use std::fs::{File, TryLockError};
 use std::os::fd::AsRawFd;
-#[cfg(unix)]
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -26,19 +24,6 @@ impl fmt::Display for TransferBusy {
 }
 
 impl std::error::Error for TransferBusy {}
-
-pub(crate) fn open_state_file(path: &Path) -> Result<File> {
-    let mut dirs = DirBuilder::new();
-    let mut options = File::options();
-    #[cfg(unix)]
-    {
-        dirs.mode(0o700);
-        options.mode(0o600);
-    }
-    dirs.recursive(true)
-        .create(path.parent().ok_or("missing state directory")?)?;
-    Ok(options.create(true).append(true).open(path)?)
-}
 
 pub(crate) struct TransferGuard {
     _file: File,
@@ -105,8 +90,7 @@ impl Log {
 
     fn at(log: &mut Option<Self>, time: &Zoned, message: fmt::Arguments<'_>) -> Result<()> {
         if let Some(log) = log {
-            let line = format!("{} {message}\n", time.strftime(STAMP));
-            log.file.write_all(line.as_bytes())?;
+            write_line(&mut log.file, time, message)?;
         }
         Ok(())
     }

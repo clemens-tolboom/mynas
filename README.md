@@ -280,6 +280,13 @@ A skipped run explains why. Use `hammerspoon://mynas?action=open` to open the
 It never starts a backup. Notification delivery errors leave the scheduler
 exit status and backup timers unchanged.
 
+With `LOG_ENABLED=true` and the Spoon installed, the scheduler records
+each notification URL and the result of `open` in `mynas.log`.
+`open accepted` means macOS accepted the URL. The Spoon may replace
+an alert before its six seconds expire when another event arrives.
+To inspect recent requests, run
+`grep 'notification hammerspoon://' "${XDG_STATE_HOME:-$HOME/.local/state}/mynas/mynas.log" | tail`.
+
 ## View configuration
 
 Run `mynas config` or select **Configuration** in the Mac app to read the
