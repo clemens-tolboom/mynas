@@ -8,7 +8,7 @@ struct CLITests {
         try files.createDirectory(at: home, withIntermediateDirectories: false)
         defer { try? files.removeItem(at: home) }
         let source = home.appendingPathComponent("source files")
-        let config = home.appendingPathComponent("my settings.conf")
+        let config = home.appendingPathComponent("my 'settings' $(exit 1) & $HOME.conf")
         let example = home.appendingPathComponent("example.conf")
         let destination = home.appendingPathComponent("nas/home/backups/cloud/test/current/note")
         let remotes = home.appendingPathComponent("rclone.conf")
@@ -33,12 +33,18 @@ struct CLITests {
             precondition(result.success, result.text)
         }
         do {
-            _ = try cli.backup(config: example)
+            _ = try cli.backupCommand(config: example)
             preconditionFailure("Allowed a live example backup")
         } catch CocoaError.fileReadNoPermission {}
         precondition(!files.fileExists(atPath: destination.path))
-        let result = try cli.backup(config: config)
-        precondition(result.success, result.text)
+        let command = try cli.backupCommand(config: config)
+        let process = Process()
+        process.executableURL = command
+        process.environment = cli.environment
+        try process.run()
+        process.waitUntilExit()
+        precondition(process.terminationStatus == 0)
+        precondition(!files.fileExists(atPath: command.deletingLastPathComponent().path))
         let copy = try Data(contentsOf: destination)
         precondition(copy == note)
         for report in [Report.latest, .history] {

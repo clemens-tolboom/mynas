@@ -91,21 +91,43 @@ private struct BackupPreview: View {
         do {
             let path = try example ? cli.example : pointer.read()
             config = path
-            run(path, backup: false)
+            readReport(path)
         } catch { showError(error) }
     }
 
-    private func run(_ path: URL, backup: Bool) {
+    private func readReport(_ path: URL) {
         guard !running else { return }
         running = true
-        backupResult = backup
+        backupResult = false
         Task {
             do {
                 let result = try await Task.detached { [cli, report] in
-                    try backup ? cli.backup(config: path) : cli.report(report, config: path)
+                    try cli.report(report, config: path)
                 }.value
                 success = result.success
                 output = result.text
+            } catch {
+                success = false
+                output = error.localizedDescription
+            }
+            running = false
+        }
+    }
+
+    private func startBackup() {
+        guard !running, !isExample, let config else { return }
+        running = true
+        backupResult = true
+        Task {
+            do {
+                try await cli.openBackup(config: config)
+                success = true
+                output = """
+                Check Apple Terminal for progress and the final result.
+                You can quit MyNas. Keep the Terminal window open until the backup finishes.
+
+                If logging is enabled, select Latest backup to see the result.
+                """
             } catch {
                 success = false
                 output = error.localizedDescription
@@ -130,7 +152,7 @@ private struct BackupPreview: View {
     }
 
     private var status: String {
-        if backupResult { return success ? "Backup completed" : "Backup did not complete" }
+        if backupResult { return success ? "Sent to Apple Terminal" : "Could not open backup in Terminal" }
         return success ? report.rawValue : "\(report.rawValue) • Check output"
     }
 
@@ -149,13 +171,11 @@ private struct BackupPreview: View {
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
                 .disabled(isExample || config == nil)
-                .alert("Back up all active sources now?", isPresented: $confirm) {
+                .alert("Back up all active sources in Apple Terminal?", isPresented: $confirm) {
                     Button("Cancel", role: .cancel) {}
-                    Button("Back up now") {
-                        if let config, !isExample { run(config, backup: true) }
-                    }
+                    Button("Open Terminal and back up", action: startBackup)
                 } message: {
-                    Text("Using \(config?.path ?? ""). This manual sync runs regardless of schedule or Wi-Fi. It can replace destination files and prune old versions. Schedule timers stay unchanged.")
+                    Text("Terminal will run the bundled mynas backup --all using \(config?.path ?? ""). This manual sync ignores schedule and Wi-Fi rules. It can replace destination files and prune old versions. Schedule timers stay unchanged.")
                 }
             }
             HStack {
@@ -190,7 +210,7 @@ private struct BackupPreview: View {
             HStack {
                 if running {
                     ProgressView().controlSize(.small)
-                    Text(backupResult ? "Backing up… Keep MyNas open." : "Reading \(report.rawValue)…")
+                    Text(backupResult ? "Opening Apple Terminal…" : "Reading \(report.rawValue)…")
                 } else {
                     Label(status, systemImage: success ? "doc.text" : "exclamationmark.triangle")
                 }

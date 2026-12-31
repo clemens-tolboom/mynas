@@ -7,10 +7,13 @@ runs `mynas doctor` in the app's environment. Select text to copy it.
 Review personal details before sharing.
 
 **Check settings** validates your setup. **Backup plan** previews a sync.
-After confirmation, **Back up now** runs `mynas backup --all` for the
-selected configuration. It can replace destination files and prune old
+After confirmation, **Back up now** opens a temporary `.command` file in
+Apple Terminal. It removes itself and runs the bundled `mynas backup --all`
+with the selected configuration. It can replace destination files and prune old
 versions. Manual backups ignore schedule and Wi-Fi rules and leave timers
-unchanged. Keep the app open until the result appears.
+unchanged. You can quit MyNas. Keep the Terminal window open until the
+backup finishes. Terminal shows the result. If logging is enabled, refresh
+**Latest backup** to read the report from the same user state directory.
 
 **Use example** disables live backups. Opening or refreshing the app
 never starts a backup.

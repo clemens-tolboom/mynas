@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 enum Report: String, CaseIterable {
     case latest = "Latest backup"
@@ -36,11 +36,47 @@ struct CLI {
         try run(report.arguments, config: config)
     }
 
-    func backup(config: URL) throws -> Result {
+    func backupCommand(config: URL) throws -> URL {
         guard config.resolvingSymlinksInPath().path != example.resolvingSymlinksInPath().path else {
             throw CocoaError(.fileReadNoPermission)
         }
-        return try run(["backup", "--all"], config: config)
+        func quote(_ path: String) -> String {
+            "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        }
+        let files = FileManager.default
+        let directory = files.temporaryDirectory.appendingPathComponent("MyNas-\(UUID().uuidString)")
+        try files.createDirectory(at: directory, withIntermediateDirectories: false,
+                                  attributes: [.posixPermissions: 0o700])
+        let command = directory.appendingPathComponent("MyNas Backup.command")
+        let script = """
+        #!/bin/sh
+        /bin/rm -f "$0" || exit 1
+        /bin/rmdir \(quote(directory.path))
+        exec \(quote(executable.path)) --config \(quote(config.path)) backup --all
+
+        """
+        do {
+            try Data(script.utf8).write(to: command, options: .withoutOverwriting)
+            try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: command.path)
+            return command
+        } catch {
+            try? files.removeItem(at: directory)
+            throw error
+        }
+    }
+
+    @MainActor
+    func openBackup(config: URL) async throws {
+        let command = try backupCommand(config: config)
+        let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
+        do {
+            // Wait only for Launch Services to accept the document.
+            _ = try await NSWorkspace.shared.open([command], withApplicationAt: terminal,
+                                                  configuration: NSWorkspace.OpenConfiguration())
+        } catch {
+            try? FileManager.default.removeItem(at: command.deletingLastPathComponent())
+            throw error
+        }
     }
 
     private func run(_ arguments: [String], config: URL) throws -> Result {
