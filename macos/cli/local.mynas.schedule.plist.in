@@ -6,12 +6,12 @@
     <string>local.mynas.schedule</string>
     <key>ProgramArguments</key>
     <array>
-        <string>__HOME__/.local/bin/mynas</string>
-        <string>schedule</string>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>umask 077
+logs="$HOME/Library/Logs/mynas"
+/bin/mkdir -p "$logs" || exit 1
+exec "$HOME/.local/bin/mynas" schedule &gt;&gt;"$logs/schedule.out.log" 2&gt;&gt;"$logs/schedule.err.log"</string>
     </array>
-    <key>StandardOutPath</key>
-    <string>__HOME__/Library/Logs/mynas/schedule.out.log</string>
-    <key>StandardErrorPath</key>
-    <string>__HOME__/Library/Logs/mynas/schedule.err.log</string>
 </dict>
 </plist>

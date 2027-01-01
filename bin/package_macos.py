@@ -17,6 +17,8 @@ from notices import write_notices
 
 DIST = ROOT / "dist"
 APP = ROOT / "macos/app"
+AGENT = "local.mynas.schedule.plist"
+AGENT_SOURCE = ROOT / "macos/cli" / f"{AGENT}.in"
 TEMPLATES = [
     f"config/templates/{os_name}/excludes.txt" for os_name in ("macos", "linux", "windows")
 ]
@@ -49,6 +51,7 @@ def build(folder: Path) -> None:
     for item in [EXAMPLE, *TEMPLATES]:
         (folder / item).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / item, folder / item)
+    shutil.copyfile(AGENT_SOURCE, folder / AGENT)
     notes = (ROOT / "macos/cli/README.md").read_text()
     (folder / "README.md").write_text(
         f"{notes}\nmynas-cli {CLI} · mynas-core {CORE} · librclone {VERSION}\n"
@@ -79,6 +82,27 @@ def sample(home: Path) -> None:
     (source / "excludes.txt").write_text("*.tmp\n")
 
 
+def verify_agent(path: Path, home: Path) -> None:
+    if path.read_bytes() != AGENT_SOURCE.read_bytes():
+        raise ValueError(f"Incorrect LaunchAgent in {path}")
+    job = plistlib.loads(path.read_bytes())
+    if job.keys() != {"Label", "ProgramArguments"} or job["Label"] + ".plist" != AGENT:
+        raise ValueError("Expected an on-demand LaunchAgent")
+    # Exercise the actual arguments with a stub CLI in an isolated home.
+    cli = home / ".local/bin/mynas"
+    cli.parent.mkdir(parents=True)
+    cli.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\necho diagnostic >&2\nexit 2\n')
+    cli.chmod(0o755)
+    result = subprocess.run(job["ProgramArguments"], cwd="/", env={"HOME": str(home)})
+    logs = home / "Library/Logs/mynas"
+    if (
+        result.returncode != 2
+        or (logs / "schedule.out.log").read_text() != "schedule\n"
+        or (logs / "schedule.err.log").read_text() != "diagnostic\n"
+    ):
+        raise ValueError("LaunchAgent must preserve check arguments, logs and exit status")
+
+
 def verify(path: Path) -> None:
     expected = {
         "mynas",
@@ -87,6 +111,7 @@ def verify(path: Path) -> None:
         "LICENSES/Go.txt",
         "LICENSES/Rust.txt",
         "LICENSES/Rust-library.html",
+        AGENT,
         EXAMPLE,
         *TEMPLATES,
     }
@@ -98,6 +123,7 @@ def verify(path: Path) -> None:
             if not all(member.isfile() for member in tar):
                 raise ValueError("Only regular files are allowed")
             tar.extractall(root, filter="data")
+        verify_agent(root / NAME / AGENT, root / "agent home & test")
         binary = root / NAME / "mynas"
         if not os.access(binary, os.X_OK):
             raise ValueError("Missing executable bit")
@@ -149,6 +175,7 @@ def app_bundle(folder: Path, app: Path) -> None:
         shutil.copytree(folder / item, resources / item)
     shutil.copyfile(APP / "README.md", resources / "README.md")
     shutil.copyfile(folder / "release.json", resources / "release.json")
+    shutil.copyfile(folder / AGENT, resources / AGENT)
     shutil.copytree(APP / "Commands", resources / "Commands")
     shutil.copytree(ROOT / "macos/hammerspoon/MyNas.spoon", resources / "MyNas.spoon")
     shutil.copy(folder / "mynas", mac / "mynas")
@@ -202,6 +229,7 @@ def main() -> None:
         verify(path)
         app = Path(tmp) / "mynas.app"
         app_bundle(folder, app)
+        verify_agent(app / "Contents/Resources" / AGENT, Path(tmp) / "app home")
         previous = DIST / app.name
         if previous.exists():
             if not (previous / "Contents/MacOS/MynasPreview").is_file():
@@ -213,6 +241,7 @@ def main() -> None:
             if (Path(tmp) / "previous.app").exists():
                 (Path(tmp) / "previous.app").rename(previous)
             raise
+        (folder / AGENT).replace(DIST / AGENT)
         path.replace(DIST / path.name)
         with (DIST / path.name).open("rb") as file:
             digest = hashlib.file_digest(file, "sha256").hexdigest()

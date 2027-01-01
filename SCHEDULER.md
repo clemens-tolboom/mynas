@@ -7,20 +7,25 @@ invocation. Router MAC checks, confirmation and postponement are proposed.
 ## macOS LaunchAgent
 
 Use a per-user [LaunchAgent](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)
-in `~/Library/LaunchAgents/`. The [template](macos/cli/local.mynas.schedule.plist.in)
+in `~/Library/LaunchAgents/`. The [plist source](macos/cli/local.mynas.schedule.plist.in)
 runs the installed CLI on demand without opening Terminal. It is available
 while logged in, including when locked. It stops at logout, even on the Mac mini.
 
-### 1. Install once from the repository root
+### 1. Install the distributed plist once
 
-The CLI must exist at `~/.local/bin/mynas`. Start with a new agent label.
+`pixi run -e librclone package-macos` places `local.mynas.schedule.plist`
+in `dist/`, the CLI archive and the app's `Contents/Resources/`. In the app,
+choose **Installation → Show LaunchAgent in Finder**. All three copies
+resolve the current user's home at runtime.
+
+Install the CLI at `~/.local/bin/mynas` first. From the directory containing
+the distributed plist, install a new agent with these commands.
 
 ```sh
 agent="$HOME/Library/LaunchAgents/local.mynas.schedule.plist"
-mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs/mynas" scratch
-sed "s|__HOME__|$HOME|g" macos/cli/local.mynas.schedule.plist.in > scratch/local.mynas.schedule.plist
-plutil -lint scratch/local.mynas.schedule.plist &&
-  install -m 600 scratch/local.mynas.schedule.plist "$agent" &&
+mkdir -p "$HOME/Library/LaunchAgents"
+test ! -e "$agent" && plutil -lint local.mynas.schedule.plist &&
+  install -m 600 local.mynas.schedule.plist "$agent" &&
   launchctl bootstrap "gui/$(id -u)" "$agent"
 ```
 

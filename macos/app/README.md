@@ -45,6 +45,10 @@ Opening or refreshing the app never starts a backup.
 - **Update CLI Installation** replaces older standalone copies with
   newer bundled versions. It leaves links and newer versions alone.
 
+**Show LaunchAgent in Finder** reveals the portable `local.mynas.schedule.plist`.
+Copy it to distribute the optional on-demand check. It uses the receiving
+user's `~/.local/bin/mynas schedule`. It has no timer and starts no backups.
+
 Both modes can install the optional Spoon at `~/.hammerspoon/Spoons/MyNas.spoon`.
 Follow its README to enable alerts. Reload Hammerspoon after updates.
 Replaced items are saved under `~/Library/Application Support/mynas/Backups/`.

@@ -14,6 +14,12 @@ struct Mynas: App {
                 Button("Use App Mode…") { install(.app) }
                 Button("Use CLI Mode…") { install(.standalone) }
                 Button("Update CLI Installation…") { install(.update) }
+                if let agent = Bundle.main.url(forResource: "local.mynas.schedule", withExtension: "plist") {
+                    Divider()
+                    Button("Show LaunchAgent in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([agent])
+                    }
+                }
             }
         }
         #endif

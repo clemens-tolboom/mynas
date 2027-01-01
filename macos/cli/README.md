@@ -59,4 +59,19 @@ Use `./mynas schedule --dry-run` for an offline preview and
 `./mynas schedule` to check NAS access. Only `./mynas schedule --run`
 starts due backups. Each invocation exits after one pass.
 
+The included `local.mynas.schedule.plist` runs an on-demand check through
+`~/.local/bin/mynas`. Install the CLI there first. For a new agent, run
+these commands from the extracted folder.
+
+```sh
+mkdir -p "$HOME/Library/LaunchAgents"
+agent="$HOME/Library/LaunchAgents/local.mynas.schedule.plist"
+test ! -e "$agent" && install -m 600 local.mynas.schedule.plist "$agent" &&
+  launchctl bootstrap "gui/$(id -u)" "$agent" &&
+  launchctl kickstart "gui/$(id -u)/local.mynas.schedule"
+```
+
+Check `~/Library/Logs/mynas/schedule.out.log` and `schedule.err.log`.
+The agent has no timer and never starts backups.
+
 See `LICENSES/` for third-party notices.
