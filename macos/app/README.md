@@ -1,6 +1,11 @@
 # MyNas for Mac
 
-Open **mynas.app** on an Apple silicon Mac running macOS 13 or later.
+Install **mynas.app** at `~/Applications/mynas.app` on an Apple silicon
+Mac running macOS 13 or later. A green dot identifies the installed app.
+Development copies under a MyNas source tree's `dist/` directory show
+their installation status. Other locations display the
+required path and quit before loading settings.
+
 Choose **Latest backup** or **History** to read the current user's shared log.
 **Configuration** shows the main settings and active profiles. **Diagnostics**
 runs `mynas doctor` in the app's environment. Select text to copy it.

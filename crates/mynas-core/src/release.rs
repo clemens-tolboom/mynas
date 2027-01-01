@@ -25,7 +25,7 @@ pub fn manifest() -> Value {
     json!({"schema": 1, "os": env::consts::OS, "arch": env::consts::ARCH, "components": components})
 }
 
-fn version(text: &str) -> Option<[u32; 3]> {
+pub(crate) fn version(text: &str) -> Option<[u32; 3]> {
     let mut parts = text.strip_prefix('v').unwrap_or(text).split('.');
     let mut result = [0; 3];
     for part in &mut result {
@@ -115,7 +115,7 @@ fn spoon_version(text: &str) -> Option<&str> {
     })
 }
 
-fn app_version(text: &str) -> Option<&str> {
+pub(crate) fn app_version(text: &str) -> Option<&str> {
     let (_, value) = text.split_once("<key>CFBundleShortVersionString</key>")?;
     Some(
         value
@@ -134,15 +134,10 @@ fn optional_version(name: &str) -> Option<String> {
             home.join(".hammerspoon/Spoons/MyNas.spoon/init.lua"),
             spoon_version,
         ),
-        "mynas.app" => {
-            let local = home.join("Applications/mynas.app");
-            let app = if local.exists() {
-                local
-            } else {
-                "/Applications/mynas.app".into()
-            };
-            (app.join("Contents/Info.plist"), app_version)
-        }
+        "mynas.app" => (
+            home.join("Applications/mynas.app/Contents/Info.plist"),
+            app_version,
+        ),
         _ => return None,
     };
     if !path.exists() {

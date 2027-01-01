@@ -1,4 +1,5 @@
 mod args;
+mod hint;
 #[cfg(feature = "librclone")]
 mod live;
 mod local;
@@ -10,6 +11,7 @@ use args::{Command, HELP};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    hint::show();
     let Ok(argv) = std::env::args_os()
         .skip(1)
         .map(|arg| arg.into_string())
@@ -31,7 +33,8 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Command::Version => {
-            println!("mynas-cli {}", env!("CARGO_PKG_VERSION"));
+            // Keep this literal available for offline standalone version checks.
+            print!(concat!("mynas-cli ", env!("CARGO_PKG_VERSION"), "\n"));
             println!("mynas-core {}", mynas_core::VERSION);
             println!("librclone pin {}", mynas_core::LIBRCLONE_PIN);
             ExitCode::SUCCESS

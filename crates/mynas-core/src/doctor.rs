@@ -157,7 +157,7 @@ pub fn check(path: &Path) -> Report {
 pub fn doctor(path: &Path, cli_version: &str, manifest: Option<&Path>) -> Report {
     let mut report = inspect(path, true);
     report.release(cli_version, manifest);
-    report.installation();
+    report.installation(cli_version);
     report
 }
 
@@ -333,26 +333,24 @@ impl Report {
         }
     }
 
-    fn installation(&mut self) {
+    fn installation(&mut self, cli_version: &str) {
         if let Ok(exe) = env::current_exe() {
             self.add(Pass, "executable", exe.display(), "running");
             // macOS can return the symlink used to launch the process.
             let exe = exe.canonicalize().unwrap_or(exe);
             if let Some(home) = env::home_dir() {
                 let installed = home.join(".local/bin/mynas");
-                let same = installed.canonicalize().is_ok_and(|p| p == exe);
-                let detail = if same {
-                    "running this copy"
-                } else if installed.is_file() {
-                    "different executable"
-                } else {
-                    "not installed here"
-                };
+                use crate::installation::Installation;
+                let status = Installation::inspect(&exe, &installed, cli_version);
                 self.add(
-                    if same { Pass } else { Warning },
+                    if status == Installation::Installed {
+                        Pass
+                    } else {
+                        Warning
+                    },
                     "installation",
                     installed.display(),
-                    detail,
+                    status.description(),
                 );
             }
             let on_path = env::var_os("PATH").and_then(|p| {

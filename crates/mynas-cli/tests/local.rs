@@ -89,9 +89,16 @@ impl Home {
             .unwrap();
         assert_eq!(output.status.code(), Some(code), "{args}: {output:?}");
         assert_eq!(before, snapshot(&self.0), "{args} changed local files");
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        let (hint, diagnostics) = stderr.split_once('\n').expect("installation hint");
+        assert!(
+            hint.starts_with("MyNas ") && !hint.contains('\x1b'),
+            "{hint}"
+        );
+        assert!(!diagnostics.starts_with("MyNas "), "{stderr}");
         (
             String::from_utf8(output.stdout).unwrap(),
-            String::from_utf8(output.stderr).unwrap(),
+            diagnostics.to_owned(),
         )
     }
 }
@@ -516,6 +523,11 @@ fn doctor_recognizes_a_symlinked_installation() {
         .args(["doctor", "--json"])
         .output()
         .unwrap();
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .ends_with(" · Installed\n")
+    );
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     for name in ["installation", "path"] {
         assert!(
@@ -631,4 +643,34 @@ fn doctor_compares_an_explicit_release_offline() {
     fs::write(h.0.join("bad.json"), "never-print").unwrap();
     let (output, _) = h.run_with_remotes("doctor --manifest bad.json", 1, &remotes);
     assert!(output.contains("invalid manifest JSON") && !output.contains("never-print"));
+}
+
+#[test]
+fn hints_for_alternate_copies_and_invalid_arguments() {
+    let h = Home::new("installation-hints");
+    let installed = h.0.join(".local/bin/mynas");
+    let executable = Path::new(env!("CARGO_BIN_EXE_mynas"));
+    let run = |program: &Path, arg: &str, status: i32| {
+        let output = Command::new(program)
+            .env_clear()
+            .env("HOME", &h.0)
+            .arg(arg)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(status));
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(!stderr.contains('\x1b'));
+        stderr.lines().next().unwrap().to_owned()
+    };
+    assert!(run(executable, "--help", 0).ends_with("No installation found"));
+    fs::create_dir_all(installed.parent().unwrap()).unwrap();
+    fs::copy(executable, &installed).unwrap();
+    assert!(run(&installed, "--version", 0).ends_with(" · Installed"));
+    assert!(run(executable, "--version", 0).ends_with("Other copy, same version"));
+    fs::write(&installed, "mynas-cli 0.1.9\n").unwrap();
+    assert!(run(executable, "--invalid", 2).ends_with("Newer than installed 0.1.9"));
+    fs::write(&installed, "mynas-cli 99.0.0\n").unwrap();
+    assert!(run(executable, "manifest", 0).ends_with("Older than installed 99.0.0"));
+    fs::write(&installed, "unrecognized").unwrap();
+    assert!(run(executable, "--help", 0).ends_with("Cannot verify installation"));
 }

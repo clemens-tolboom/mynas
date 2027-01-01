@@ -2,9 +2,30 @@ import SwiftUI
 
 @main
 struct Mynas: App {
+    private let startup: Installation.Startup
+
+    init() {
+        #if GUI_TEST
+        startup = .other("Other copy, same version")
+        #else
+        let manager = Installation(home: FileManager.default.homeDirectoryForCurrentUser,
+                                   bundle: Bundle.main.bundleURL)
+        startup = manager.startup(version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+        if startup == .blocked {
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "Install MyNas in your Applications folder"
+            alert.informativeText = startup.message
+            alert.addButton(withTitle: "Quit")
+            alert.runModal()
+            exit(1)
+        }
+        #endif
+    }
+
     var body: some Scene {
         Window("mynas", id: "main") {
-            BackupPreview()
+            BackupPreview(startup: startup)
         }
         .defaultSize(width: 860, height: 560)
         .windowStyle(.hiddenTitleBar)
@@ -68,6 +89,16 @@ struct Mynas: App {
 }
 
 private struct BackupPreview: View {
+    let startup: Installation.Startup
+
+    private var installationColor: Color {
+        switch startup {
+        case .installed: .green
+        case .other: .orange
+        case .different, .blocked: .red
+        }
+    }
+
     #if GUI_TEST
     private let pointer = GUIFixture()
     private let cli = GUIFixture()
@@ -160,7 +191,15 @@ private struct BackupPreview: View {
             HStack(spacing: 12) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("MyNas").font(.title.bold())
+                    HStack(spacing: 8) {
+                        Circle().fill(installationColor).frame(width: 12, height: 12)
+                            .accessibilityLabel(startup.message)
+                            .help(startup.message)
+                        Text("MyNas").font(.title.bold())
+                    }
+                    if startup != .installed {
+                        Text(startup.message).font(.callout).accessibilityHidden(true)
+                    }
                     Text(isExample ? "Example • Preview only" : config?.path ?? "Scheduled and manual backups")
                         .lineLimit(1).truncationMode(.middle).help(config?.path ?? pointer.file.path)
                         .foregroundStyle(.secondary)

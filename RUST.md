@@ -227,11 +227,16 @@ match the platform, schema, component list and required flags. It cannot
 choose local paths or commands. Doctor reads local metadata only. It
 doesn't fetch updates or execute other installed copies of mynas.
 
+The CLI hint and doctor resolve `~/.local/bin/mynas` and compare it with
+the running executable. For another copy, they read the installed app's
+version or look for the CLI's literal version line in the first 128 MiB of
+a standalone binary. A missing marker gives an unknown version.
+
 | Component | What doctor checks |
 | --- | --- |
 | Required CLI and core | Running package versions. The two must agree. |
 | Required librclone | Whether support was built in and the exact build pin. Use `pixi run librclone-version` for a runtime check. |
-| Optional macOS app | Short version from the packaged XML Info.plist in `~/Applications/mynas.app`, then `/Applications/mynas.app`. |
+| Optional macOS app | Short version from the packaged XML Info.plist in `~/Applications/mynas.app`. |
 | Optional MyNas Spoon | Version declared in `~/.hammerspoon/Spoons/MyNas.spoon/init.lua`. |
 
 In `doctor --json`, version findings carry `required`, `status`, `expected`

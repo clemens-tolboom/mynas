@@ -25,6 +25,11 @@ Check the binary with `./dist/mynas --version`.
 
 ## Check an installation
 
+Every CLI invocation shows its version and [installation status](GUI.md)
+on stderr. Green identifies the installed executable, orange a separate
+copy at the same version or an unavailable comparison, and red a different
+version. The hint compares local copies only.
+
 Run `mynas doctor` for an offline comparison with the running CLI's
 embedded release manifest. To compare your installed copy with a new
 build before upgrading, run the installed CLI from the project root.

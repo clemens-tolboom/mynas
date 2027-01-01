@@ -43,7 +43,11 @@ struct CLI {
     }
 
     func report(_ report: Report, config: URL) throws -> Result {
-        try run(command(report.commandName), [config.path])
+        let result = try run(command(report.commandName), [config.path])
+        // The window already shows its own installation status.
+        let lines = result.text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let first = lines.first, first.hasPrefix("MyNas "), first.contains(" · ") else { return result }
+        return Result(success: result.success, text: lines.count == 2 ? String(lines[1]) : "")
     }
 
     func backupCommand(_ backup: Backup, config: URL) throws -> URL {

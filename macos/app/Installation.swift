@@ -1,6 +1,57 @@
 import Foundation
 
 struct Installation {
+    enum Startup: Equatable {
+        case installed
+        case other(String)
+        case different(String)
+        case blocked
+
+        var message: String {
+            switch self {
+            case .installed: "Installed"
+            case .other(let text), .different(let text): text
+            case .blocked: "Move mynas.app to ~/Applications/mynas.app and reopen it."
+            }
+        }
+    }
+
+    /// Check location before opening settings or invoking the bundled CLI.
+    func startup(version: String) -> Startup {
+        let installed = home.resolvingSymlinksInPath().appendingPathComponent("Applications/mynas.app")
+        let current = bundle.resolvingSymlinksInPath()
+        if current.path == installed.path { return .installed }
+
+        var parent = current.deletingLastPathComponent()
+        while parent.path != "/" {
+            if parent.lastPathComponent == "dist" {
+                let root = parent.deletingLastPathComponent()
+                let markers = ["pixi.toml", "Cargo.toml", "crates/mynas-cli/Cargo.toml", "macos/app/Mynas.swift"]
+                if markers.allSatisfy({ (try? fileType(root.appendingPathComponent($0))) == .typeRegular }) {
+                    return compare(version, with: installed)
+                }
+            }
+            parent.deleteLastPathComponent()
+        }
+        return .blocked
+    }
+
+    private func compare(_ version: String, with installed: URL) -> Startup {
+        guard files.fileExists(atPath: installed.path) else { return .other("No installation found") }
+        guard installed.resolvingSymlinksInPath().path == installed.path,
+              let info = try? Data(contentsOf: installed.appendingPathComponent("Contents/Info.plist")),
+              let plist = try? PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any],
+              let other = plist["CFBundleShortVersionString"] as? String,
+              [version, other].allSatisfy({ $0.wholeMatch(of: #/[0-9]+\.[0-9]+\.[0-9]+/#) != nil }) else {
+            return .other("Cannot verify installation")
+        }
+        switch version.compare(other, options: .numeric) {
+        case .orderedSame: return .other("Other copy, same version")
+        case .orderedAscending: return .different("Older than installed \(other)")
+        case .orderedDescending: return .different("Newer than installed \(other)")
+        }
+    }
+
     enum Component: CaseIterable {
         case cli, spoon
         var destination: String {
