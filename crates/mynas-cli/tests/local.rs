@@ -365,10 +365,13 @@ fn notification_events_without_config() {
         [b"rclone noise \xff\n".as_slice(), log.as_bytes()].concat(),
     )
     .unwrap();
-    assert_eq!(h.run("events", 0).0, format!("{start}{busy}{end}"));
+    let session = format!(
+        "{at} Backup started: 2 selected\n{at} Skipped: another transfer is running\n{at} Backup failed: 1/2 successful in 0:05\n"
+    );
+    assert_eq!(h.run("events", 0).0, session);
     assert_eq!(
         h.run("events --all", 0).0,
-        format!("{old}{start}{busy}{end}{check}")
+        format!("{at} No backups due\n{session}{at} Check completed: 1 due\n")
     );
     fs::write(&path, format!("{log}{at} session manual begin\n")).unwrap();
     assert!(h.run("events", 0).0.contains("No events"));
@@ -377,7 +380,20 @@ fn notification_events_without_config() {
         format!("{log}{start}{at} session live begin\n{busy}"),
     )
     .unwrap();
-    assert_eq!(h.run("events", 0).0, format!("{start}{busy}"));
+    assert_eq!(
+        h.run("events", 0).0,
+        format!("{at} Backup started: 2 selected\n{at} Skipped: another transfer is running\n")
+    );
+    fs::write(&path, format!(
+        "{log}{at} session current begin\n{at} event current Backup started\n{at} event - Schedule check started\n{at} diagnostic notification failed: unavailable\n{at} event current device/mac started\n"
+    )).unwrap();
+    assert_eq!(
+        h.run("events", 0).0,
+        format!("{at} Backup started\n{at} device/mac started\n")
+    );
+    let all = h.run("events --all", 0).0;
+    assert!(all.contains("Schedule check started"));
+    assert!(!all.contains("notification") && !all.contains("hammerspoon"));
 }
 
 #[test]
@@ -435,7 +451,11 @@ fn session_history_without_config() {
 #[test]
 fn offline_schedule_and_doctor() {
     let h = Home::new("schedule");
-    let base = fs::read_to_string(h.path("mynas.conf")).unwrap();
+    // This fixture checks that previews without logging make no filesystem changes.
+    let base = fs::read_to_string(h.path("mynas.conf"))
+        .unwrap()
+        .replace("LOG_ENABLED=true", "LOG_ENABLED=false");
+    h.write("mynas.conf", &base);
     let (_, error) = h.run("schedule --dry-run", 2);
     assert!(error.contains("no SCHEDULE_"));
     h.run("backup --all --dry-run", 0);
@@ -447,7 +467,8 @@ fn offline_schedule_and_doctor() {
     assert!(report.contains("SCHEDULE_DEVICE_HOURS"));
     h.run("schedule --dry-run", 2);
     let file = include_str!("../../../fixtures/scheduled.mynas.conf")
-        .replace("device/test,cloud/second", "cloud/alice,device/mac");
+        .replace("device/test,cloud/second", "cloud/alice,device/mac")
+        .replace("LOG_ENABLED=true", "LOG_ENABLED=false");
     h.write("dev.mynas.conf", &file);
     let (output, _) = h.run(
         "--config settings/mynas/dev.mynas.conf schedule --dry-run --device-hours 5",

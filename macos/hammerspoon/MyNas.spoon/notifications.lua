@@ -1,5 +1,8 @@
 -- Display only. URL parameters cannot start a backup or run a command.
 local messages = {
+    schedule = "Schedule check started",
+    connected = "Network accepted",
+    accessible = "NAS accessible",
     test = "Notifications are working",
     network = "Skipped • Network requirement not met",
     busy = "Skipped • Another transfer is running",
@@ -21,9 +24,21 @@ end
 local function message(params)
     local event = params.event or "test"
     if messages[event] then return messages[event] end
+    if event == "source_start" or event == "source_done" or event == "source_failed" then
+        local source = params.source
+        if type(source) ~= "string" then return end
+        local kind = source:match("^([a-z]+)/[a-z0-9][a-z0-9%-]*$")
+        if kind ~= "device" and kind ~= "cloud" then return end
+        if event == "source_start" then return source .. " started" end
+        local seconds = number(params.seconds)
+        if not seconds then return end
+        local status = event == "source_done" and "completed" or "failed"
+        return string.format("%s %s in %d:%02d", source, status, seconds // 60, seconds % 60)
+    end
     local count = number(params.count)
     if not count then return end
     local sources = count .. (count == 1 and " source" or " sources")
+    if event == "due" then return "Backups due: " .. count end
     if event == "preview" then return "Preview only • " .. sources .. " due" end
     if event == "check" then return "Checks passed • " .. sources .. " due" end
     if event == "running" then return "Backup in progress • " .. sources end

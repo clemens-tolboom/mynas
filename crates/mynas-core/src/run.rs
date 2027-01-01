@@ -1,10 +1,12 @@
 //! Sequential source execution, post-sync retention and per-user outcome logging.
 use crate::Rclone;
 use crate::config::Config;
+use crate::event::Event;
 use crate::logging::{open_state_file, write_line};
 use crate::plan::{log_path, state_dir};
 use crate::sources::Source;
 use crate::summary::Session;
+use crate::summary::elapsed;
 use jiff::Zoned;
 use serde_json::json;
 use std::fmt;
@@ -163,11 +165,13 @@ impl Rclone {
             .unwrap_or_default();
         if let Some(s) = &session {
             Log::at(&mut log, &s.start, format_args!("{tag}begin"))?;
+            cfg.emit_for(&s.id, Event::BackupStarted(cfg.source_ids().len()));
         }
         for name in cfg.source_ids() {
             let start = Zoned::now();
             if let Some(s) = &mut session {
                 s.start_source(name, &start);
+                cfg.emit_for(&s.id, Event::SourceStarted(name));
             }
             Log::at(
                 &mut log,
@@ -200,6 +204,16 @@ impl Rclone {
                     format_args!("{tag}backup {verb} failed for {name}: {error}"),
                 )?,
             }
+            if let Some(s) = &session {
+                cfg.emit_for(
+                    &s.id,
+                    Event::SourceFinished {
+                        name,
+                        ok: result.is_ok(),
+                        seconds: elapsed(&start, &stop).max(0),
+                    },
+                );
+            }
             reports.push(Report {
                 name: name.clone(),
                 result,
@@ -207,6 +221,14 @@ impl Rclone {
         }
         if let Some(s) = &mut session {
             let stop = Zoned::now();
+            cfg.emit_for(
+                &s.id,
+                Event::BackupFinished {
+                    count: reports.len(),
+                    ok: reports.iter().filter(|r| r.result.is_ok()).count(),
+                    seconds: elapsed(&s.start, &stop).max(0),
+                },
+            );
             Log::at(&mut log, &stop, format_args!("{tag}end"))?;
             s.stop = Some(stop);
         }

@@ -2,7 +2,7 @@
 --- Display scheduler events and optionally recognize a home gateway.
 local obj = {
     name = "MyNas",
-    version = "1.0.1",
+    version = "1.0.2",
     author = "mynas contributors",
     license = "Unspecified",
 }

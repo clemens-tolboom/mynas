@@ -258,6 +258,39 @@ Command-line options override its settings for one invocation.
 Use a separate `XDG_STATE_HOME` to isolate timers and locks. Run
 `pixi run check-isolated` to test with temporary local destinations.
 
+### Events
+
+With `LOG_ENABLED=true`, MyNas records progress in `mynas.log` even when
+notifications are unavailable. These commands read the log offline.
+
+- `mynas events` shows the latest manual or scheduled backup. It includes
+  the start, each source's start and result, and the final totals.
+  An interrupted backup shows progress up to the interruption.
+- `mynas events --all` also includes scheduler checks, previews, skips and
+  earlier backups. A scheduled preview can append events to the log but
+  leaves backup timers alone. Older Hammerspoon records appear as readable
+  events where available.
+
+For example, a two-source backup produces six events. Durations use minutes
+and seconds.
+
+```text
+2027-01-01T14:00:00+01:00 Backup started: 2 selected
+2027-01-01T14:00:00+01:00 device/mac started
+2027-01-01T14:03:12+01:00 device/mac completed in 3:12
+2027-01-01T14:03:12+01:00 cloud/photos started
+2027-01-01T14:11:24+01:00 cloud/photos completed in 8:12
+2027-01-01T14:11:24+01:00 Backup completed: 2/2 successful in 11:24
+```
+
+MyNas forwards each event to the platform provider even with logging off.
+Delivery errors go to stderr and, when enabled, the diagnostic log. They
+leave backup results and timers unchanged. Linux desktop sessions use
+`notify-send`. The Windows toast adapter requires a registered `MyNas`
+AppUserModelID. The Android CLI adapter requires Termux and Termux:API.
+The current release targets macOS and Linux. See [scheduling](SCHEDULER.md)
+for the on-demand Mac trigger.
+
 ### Optional Hammerspoon alerts on macOS
 
 Copy [MyNas.spoon](macos/hammerspoon/MyNas.spoon/) to
@@ -272,28 +305,11 @@ spoon.MyNas:start()
 Test with `open hammerspoon://mynas`. See the [Spoon guide](macos/hammerspoon/MyNas.spoon/README.md)
 for home router alerts and migration from the earlier Lua modules.
 
-The scheduler detects the installed Spoon and sends alerts for manual and
-automated invocations. Checks and previews show how many sources are due.
-A live run reports the start, then the success count and elapsed time.
-A skipped run explains why. Use `hammerspoon://mynas?action=open` to open the
-[Mac app](macos/app/README.md) at `~/Applications/mynas.app`.
-It never starts a backup. Notification delivery errors leave the scheduler
-exit status and backup timers unchanged.
-
-With `LOG_ENABLED=true` and the Spoon installed, the scheduler records
-each notification URL and the result of `open` in `mynas.log`.
-`open accepted` means macOS accepted the URL. The Spoon may replace
-an alert before its six seconds expire when another event arrives.
-
-- `mynas events` shows notifications during the latest backup session,
-  including the surrounding start and result alerts. An unfinished session
-  shows the events so far.
-- `mynas events --all` shows all logged notifications in order, including
-  standalone checks, previews and skipped runs.
-
-Both commands read the local log without contacting the NAS or Hammerspoon.
-Notifications have no session IDs, so concurrent alerts such as `busy`
-can appear in the session that was active when the alert was logged.
+Use MyNas.spoon 1.0.2 or newer for per-source alerts. A new alert
+replaces the preceding one even if its six seconds have not elapsed.
+Use `mynas events --all` to review the sequence. Use
+`hammerspoon://mynas?action=open` to open the [Mac app](macos/app/README.md)
+without starting a backup.
 
 ## View configuration
 

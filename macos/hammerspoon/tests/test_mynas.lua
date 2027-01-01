@@ -43,6 +43,16 @@ assert(message({event="failed", count="5", ok="4", seconds="15"}):find("4 of 5")
 assert(not message({event="running", count="oops"}))
 assert(not message({event="done", count="1", ok="2", seconds="10"}))
 assert(not message({event="run"}))
+for _, event in ipairs({"schedule", "connected", "accessible"}) do
+    assert(message({event=event}))
+end
+assert(message({event="due", count="3"}) == "Backups due: 3")
+handler("mynas", {event="source_start", source="device/mac-mini"})
+assert(shown == "mynas • device/mac-mini started")
+assert(message({event="source_done", source="device/mac-mini", seconds="70"}) == "device/mac-mini completed in 1:10")
+assert(message({event="source_failed", source="cloud/photos", seconds="9"}) == "cloud/photos failed in 0:09")
+assert(not message({event="source_start", source="cloud/../photos"}))
+assert(not message({event="source_done", source="cloud/photos"}))
 spoon:stop():stop()
 assert(not handler)
 

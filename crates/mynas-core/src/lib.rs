@@ -17,6 +17,7 @@ pub use rclone::{Error, Rclone};
 
 pub mod config;
 pub mod doctor;
+pub mod event;
 mod logging;
 pub mod plan;
 pub mod release;

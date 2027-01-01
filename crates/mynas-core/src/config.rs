@@ -70,6 +70,7 @@ pub struct Config {
     pub(crate) nas_prune_count: Option<u64>,
     pub(crate) nas_prune_age_days: Option<u64>,
     pub(crate) log_enabled: bool,
+    pub(crate) notifier: Option<crate::event::Notifier>,
     pub(crate) log_verbosity: u8,
 }
 
@@ -300,6 +301,7 @@ impl Settings {
             nas_prune_count: count,
             nas_prune_age_days: self.get("NAS_PRUNE_AGE").map(age_days).transpose()?,
             log_enabled,
+            notifier: None,
             log_verbosity,
         })
     }

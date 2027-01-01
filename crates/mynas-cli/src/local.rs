@@ -38,7 +38,7 @@ pub fn run(command: Command, path: Option<PathBuf>) -> ExitCode {
         _ => {}
     }
     let cfg = match Config::read(&path) {
-        Ok(cfg) => cfg,
+        Ok(cfg) => cfg.with_notifier(crate::notify::send),
         Err(ConfigError::Io(_, ref e)) if e.kind() == io::ErrorKind::NotFound => {
             eprintln!("config not found: {}", path.display());
             return ExitCode::from(2);

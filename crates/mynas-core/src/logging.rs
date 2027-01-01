@@ -32,15 +32,33 @@ pub(crate) fn write_line(file: &mut File, time: &Zoned, message: fmt::Arguments<
 }
 
 impl Config {
-    pub fn log_notification(&self, event: &str, status: &str) -> Result<()> {
+    pub fn with_notifier(mut self, notifier: crate::event::Notifier) -> Self {
+        self.notifier = Some(notifier);
+        self
+    }
+
+    fn record(&self, message: fmt::Arguments<'_>) -> Result<()> {
         if self.log_enabled {
-            let mut file = open_state_file(&log_path()?)?;
-            write_line(
-                &mut file,
-                &Zoned::now(),
-                format_args!("notification {event} {status}"),
-            )?;
+            write_line(&mut open_state_file(&log_path()?)?, &Zoned::now(), message)?;
         }
         Ok(())
+    }
+
+    pub fn emit(&self, event: crate::event::Event<'_>) {
+        self.emit_for("-", event);
+    }
+
+    pub(crate) fn emit_for(&self, session: &str, event: crate::event::Event<'_>) {
+        if let Err(e) = self.record(format_args!("event {session} {event}")) {
+            eprintln!("Cannot record event: {e}");
+        }
+        if let Some(notify) = self.notifier
+            && let Err(e) = notify(event)
+        {
+            eprintln!("Cannot deliver notification: {e}");
+            if let Err(err) = self.record(format_args!("diagnostic notification failed: {e}")) {
+                eprintln!("Cannot log notification failure: {err}");
+            }
+        }
     }
 }

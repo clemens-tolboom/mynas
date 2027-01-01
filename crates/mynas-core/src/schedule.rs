@@ -281,6 +281,7 @@ mod execution {
                 .filter(|d| d.ready())
                 .map(|d| d.id.clone())
                 .collect();
+            cfg.emit(crate::event::Event::Due(due.len()));
             if due.is_empty() {
                 return Ok(Outcome::Idle);
             }
@@ -291,6 +292,7 @@ mod execution {
                 Err(e) => return Err(e),
             };
             self.probe(rc)?;
+            cfg.emit(crate::event::Event::NasAccessible);
             started(due.len());
             // A later source may hang or be interrupted. Persist each success before starting it.
             let (reports, session) = rc.scheduled_sync(&selected, &guard, |name, stop| {

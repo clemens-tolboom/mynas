@@ -2,6 +2,7 @@ mod args;
 #[cfg(feature = "librclone")]
 mod live;
 mod local;
+mod notify;
 mod schedule;
 mod summary;
 
@@ -43,7 +44,7 @@ fn main() -> ExitCode {
                 Ok(events) => {
                     if events.is_empty() {
                         if all {
-                            println!("No notification events found.");
+                            println!("No events found.");
                         } else {
                             println!("No events for the latest backup. Try mynas events --all.");
                         }

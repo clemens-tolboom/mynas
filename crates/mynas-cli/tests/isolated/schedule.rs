@@ -36,7 +36,9 @@ pub(super) fn check(parent: &Fixture) -> Result<()> {
     let state = root.join("state/mynas");
     let preview = fixture.command(&["schedule", "--dry-run"], 0)?;
     assert!(preview.contains("device/test due") && preview.contains("cloud/second due"));
-    assert!(!state.exists());
+    // A logged preview records events but creates no locks or success stamps.
+    assert_eq!(fs::read_dir(&state)?.count(), 1);
+    assert!(fs::read_to_string(state.join("mynas.log"))?.contains("Preview: 2 due"));
     fixture.command(&["schedule"], 0)?;
     fixture.command(&["schedule", "--nas-probe-path", "nas:missing", "--run"], 2)?;
     let run = ["schedule", "--run"];
@@ -54,6 +56,30 @@ pub(super) fn check(parent: &Fixture) -> Result<()> {
     fs::create_dir_all(&device)?;
     fs::write(device.join("current"), "block")?;
     fixture.command(&run, 1)?;
+    let history = fixture.command(&["events"], 0)?;
+    let lines: Vec<_> = history.lines().map(|line| &line[26..]).collect();
+    assert_eq!(lines.len(), 6, "{history}");
+    for (line, expected) in lines.iter().zip([
+        "Backup started: 2 selected",
+        "device/test started",
+        "device/test failed in ",
+        "cloud/second started",
+        "cloud/second completed in ",
+        "Backup failed: 1/2 successful in ",
+    ]) {
+        assert!(line.starts_with(expected), "{history}");
+    }
+    let all = fixture.command(&["events", "--all"], 0)?;
+    for step in [
+        "Schedule check started",
+        "Network accepted",
+        "NAS accessible",
+        "Cannot read the NAS",
+        "Backups due: 2",
+        "Skipped: another transfer is running",
+    ] {
+        assert!(all.contains(step), "{all}");
+    }
     let first = state.join("scheduled-success-device-test");
     assert!(!first.exists());
     assert!(state.join("scheduled-success-cloud-second").is_file());
@@ -118,6 +144,9 @@ fn interrupted_run(fixture: &Fixture) -> Result<()> {
     fs::rename(profile.with_extension("saved"), profile)?;
     let completed = first.metadata()?.modified()?;
     fixture.command(&["backup", "--all"], 0)?;
+    let manual = fixture.command(&["events"], 0)?;
+    assert!(manual.contains("Backup completed: 2/2 successful"));
+    assert!(manual.contains("cloud/second completed"));
     assert_eq!(first.metadata()?.modified()?, completed);
     assert!(!second.exists(), "manual sync started a schedule interval");
 

@@ -11,7 +11,7 @@ pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
     [--device-hours N] [--cloud-hours N]
   check                              Validate settings and excludes, and show inactive sources
   list                               Show configured and inactive sources
-  events [--all]                     Show notifications for the latest backup or the entire log
+  events [--all]                     Show events for the latest backup or the entire log
   summary [--json] [--list | --all | --date YYYYMMDD | --session ID]
                                      Show the latest or selected backups from the log
   backup                             Same as list

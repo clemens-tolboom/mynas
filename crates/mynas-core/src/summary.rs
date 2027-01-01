@@ -207,8 +207,35 @@ fn history(reader: &mut impl BufRead) -> io::Result<Vec<Session>> {
     Ok(sessions)
 }
 
-/// Notifications have no session ID. The scheduler emits running just before
-/// the session begins and done/failed just after it ends.
+// Older versions recorded the macOS notification URL instead of the event.
+fn legacy_event(query: &str) -> Option<crate::event::Event<'static>> {
+    use crate::event::Event::*;
+    let mut fields = query.split('&');
+    let name = fields.next()?;
+    let field = |key| fields.clone().find_map(|s| s.strip_prefix(key));
+    let count = || field("count=")?.parse().ok();
+    Some(match name {
+        "running" => BackupStarted(count()?),
+        "done" | "failed" => BackupFinished {
+            count: count()?,
+            ok: field("ok=")?.parse().ok()?,
+            seconds: field("seconds=")?.parse().ok()?,
+        },
+        "check" => Checked(count()?),
+        "preview" => Preview(count()?),
+        "preview_failed" => PreviewFailed,
+        "error" => ScheduleFailed,
+        "nas" => NasFailed,
+        "idle" => Idle,
+        "network" => NetworkBlocked,
+        "busy" => Busy,
+        "locked" => Locked,
+        _ => return None,
+    })
+}
+
+/// New events identify their session. Legacy notifications bracketed the
+/// session, so retain the preceding start and the following result.
 pub fn events(path: &Path, all: bool) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let file = match File::open(path) {
         Ok(file) => file,
@@ -227,18 +254,33 @@ pub fn events(path: &Path, all: bool) -> Result<Vec<String>, Box<dyn std::error:
             break;
         }
         let Some(rest) = line.get(25..) else { continue };
-        if !rest.starts_with(b" notification ") && (all || !rest.starts_with(b" session ")) {
+        if !rest.starts_with(b" event ")
+            && !rest.starts_with(b" notification ")
+            && (all || !rest.starts_with(b" session "))
+        {
             continue;
         }
         let Ok(text) = std::str::from_utf8(&line) else {
             continue;
         };
-        let text = text.trim_end();
-        if let Some(tag) = text[26..].strip_prefix("session ") {
+        if Zoned::strptime(STAMP, &line[..25]).is_err() {
+            continue;
+        }
+        let stamp = &text[..25];
+        let message = text[26..].trim_end();
+        if let Some(record) = message.strip_prefix("event ") {
+            if let Some((id, body)) = record.split_once(' ')
+                && (all || active.as_deref() == Some(id))
+            {
+                events.push(format!("{stamp} {body}"));
+            }
+            continue;
+        }
+        if let Some(tag) = message.strip_prefix("session ") {
             let Some((id, action)) = tag.split_once(' ') else {
                 continue;
             };
-            if !matches!(action, "begin" | "end") || Zoned::strptime(STAMP, &line[..25]).is_err() {
+            if !matches!(action, "begin" | "end") {
                 continue;
             }
             if action == "begin" {
@@ -252,19 +294,25 @@ pub fn events(path: &Path, all: bool) -> Result<Vec<String>, Box<dyn std::error:
             }
             continue;
         }
-        if Zoned::strptime(STAMP, &line[..25]).is_err() {
+        let Some(query) = message
+            .strip_prefix("notification hammerspoon://mynas?event=")
+            .and_then(|tail| tail.split_whitespace().next())
+        else {
             continue;
-        }
-        let name = text
-            .split_once("?event=")
-            .map(|(_, query)| query.split(['&', ' ']).next().unwrap_or_default());
+        };
+        let Some(event) = legacy_event(query) else {
+            continue;
+        };
+        let rendered = format!("{stamp} {event}");
         if all {
-            events.push(text.to_owned());
-        } else if name == Some("running") {
-            pending_start = Some(text.to_owned());
+            events.push(rendered);
+        } else if matches!(event, crate::event::Event::BackupStarted(_)) {
+            pending_start = Some(rendered);
             awaiting_result = false;
-        } else if active.is_some() || awaiting_result && matches!(name, Some("done" | "failed")) {
-            events.push(text.to_owned());
+        } else if active.is_some()
+            || awaiting_result && matches!(event, crate::event::Event::BackupFinished { .. })
+        {
+            events.push(rendered);
             awaiting_result = false;
         }
     }
