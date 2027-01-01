@@ -207,6 +207,70 @@ fn history(reader: &mut impl BufRead) -> io::Result<Vec<Session>> {
     Ok(sessions)
 }
 
+/// Notifications have no session ID. The scheduler emits running just before
+/// the session begins and done/failed just after it ends.
+pub fn events(path: &Path, all: bool) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e.into()),
+    };
+    let mut reader = BufReader::with_capacity(65536, file);
+    let mut line = Vec::new();
+    let mut events = Vec::new();
+    let mut active = None;
+    let mut pending_start = None;
+    let mut awaiting_result = false;
+    loop {
+        line.clear();
+        if reader.read_until(b'\n', &mut line)? == 0 {
+            break;
+        }
+        let Some(rest) = line.get(25..) else { continue };
+        if !rest.starts_with(b" notification ") && (all || !rest.starts_with(b" session ")) {
+            continue;
+        }
+        let Ok(text) = std::str::from_utf8(&line) else {
+            continue;
+        };
+        let text = text.trim_end();
+        if let Some(tag) = text[26..].strip_prefix("session ") {
+            let Some((id, action)) = tag.split_once(' ') else {
+                continue;
+            };
+            if !matches!(action, "begin" | "end") || Zoned::strptime(STAMP, &line[..25]).is_err() {
+                continue;
+            }
+            if action == "begin" {
+                events.clear();
+                events.extend(pending_start.take());
+                active = Some(id.to_owned());
+                awaiting_result = false;
+            } else if active.as_deref() == Some(id) {
+                active = None;
+                awaiting_result = true;
+            }
+            continue;
+        }
+        if Zoned::strptime(STAMP, &line[..25]).is_err() {
+            continue;
+        }
+        let name = text
+            .split_once("?event=")
+            .map(|(_, query)| query.split(['&', ' ']).next().unwrap_or_default());
+        if all {
+            events.push(text.to_owned());
+        } else if name == Some("running") {
+            pending_start = Some(text.to_owned());
+            awaiting_result = false;
+        } else if active.is_some() || awaiting_result && matches!(name, Some("done" | "failed")) {
+            events.push(text.to_owned());
+            awaiting_result = false;
+        }
+    }
+    Ok(events)
+}
+
 pub fn sessions(path: &Path, mode: Selection) -> Result<Vec<Session>, Box<dyn std::error::Error>> {
     if let Selection::Date(date) = &mode
         && (date.len() != 8

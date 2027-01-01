@@ -340,6 +340,47 @@ fn bad_profiles_and_missing_files() {
 }
 
 #[test]
+fn notification_events_without_config() {
+    let h = Home::new("events");
+    fs::remove_file(h.path("mynas.conf")).unwrap();
+    assert!(h.run("events", 0).0.contains("No events"));
+    h.run("events --bogus", 2);
+    h.run("events --all --all", 2);
+    let dir = h.0.join("state/mynas");
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("mynas.log");
+    let at = "2026-12-31T12:00:00+01:00";
+    let event =
+        |name: &str| format!("{at} notification hammerspoon://mynas?event={name} open accepted\n");
+    let old = event("idle");
+    let start = event("running&count=2");
+    let busy = event("busy");
+    let end = event("failed&count=2&ok=1&seconds=5");
+    let check = event("check&count=1");
+    let log = format!(
+        "{at} session old begin\n{old}{at} session old end\n{start}{at} session new begin\n{busy}{at} session new end\n{end}{check}"
+    );
+    fs::write(
+        &path,
+        [b"rclone noise \xff\n".as_slice(), log.as_bytes()].concat(),
+    )
+    .unwrap();
+    assert_eq!(h.run("events", 0).0, format!("{start}{busy}{end}"));
+    assert_eq!(
+        h.run("events --all", 0).0,
+        format!("{old}{start}{busy}{end}{check}")
+    );
+    fs::write(&path, format!("{log}{at} session manual begin\n")).unwrap();
+    assert!(h.run("events", 0).0.contains("No events"));
+    fs::write(
+        &path,
+        format!("{log}{start}{at} session live begin\n{busy}"),
+    )
+    .unwrap();
+    assert_eq!(h.run("events", 0).0, format!("{start}{busy}"));
+}
+
+#[test]
 fn session_history_without_config() {
     let h = Home::new("summary");
     assert_eq!(h.run("summary --json", 0).0.trim(), "null");

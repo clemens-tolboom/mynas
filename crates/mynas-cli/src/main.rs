@@ -35,6 +35,30 @@ fn main() -> ExitCode {
             println!("librclone pin {}", mynas_core::LIBRCLONE_PIN);
             ExitCode::SUCCESS
         }
+        Command::Events { all } => {
+            let result = mynas_core::plan::log_path()
+                .map_err(Into::into)
+                .and_then(|path| mynas_core::summary::events(&path, all));
+            match result {
+                Ok(events) => {
+                    if events.is_empty() {
+                        if all {
+                            println!("No notification events found.");
+                        } else {
+                            println!("No events for the latest backup. Try mynas events --all.");
+                        }
+                    }
+                    for event in events {
+                        println!("{event}");
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("events: {error}");
+                    ExitCode::from(2)
+                }
+            }
+        }
         Command::Summary(mode, json) => {
             let result = mynas_core::plan::log_path()
                 .map_err(Into::into)

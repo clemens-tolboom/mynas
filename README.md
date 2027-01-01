@@ -284,8 +284,16 @@ With `LOG_ENABLED=true` and the Spoon installed, the scheduler records
 each notification URL and the result of `open` in `mynas.log`.
 `open accepted` means macOS accepted the URL. The Spoon may replace
 an alert before its six seconds expire when another event arrives.
-To inspect recent requests, run
-`grep 'notification hammerspoon://' "${XDG_STATE_HOME:-$HOME/.local/state}/mynas/mynas.log" | tail`.
+
+- `mynas events` shows notifications during the latest backup session,
+  including the surrounding start and result alerts. An unfinished session
+  shows the events so far.
+- `mynas events --all` shows all logged notifications in order, including
+  standalone checks, previews and skipped runs.
+
+Both commands read the local log without contacting the NAS or Hammerspoon.
+Notifications have no session IDs, so concurrent alerts such as `busy`
+can appear in the session that was active when the alert was logged.
 
 ## View configuration
 

@@ -11,6 +11,7 @@ pub const HELP: &str = "Usage: mynas [--config FILE] [-v|-vv] COMMAND
     [--device-hours N] [--cloud-hours N]
   check                              Validate settings and excludes, and show inactive sources
   list                               Show configured and inactive sources
+  events [--all]                     Show notifications for the latest backup or the entire log
   summary [--json] [--list | --all | --date YYYYMMDD | --session ID]
                                      Show the latest or selected backups from the log
   backup                             Same as list
@@ -58,6 +59,9 @@ pub enum Command {
     },
     Schedule(crate::schedule::Options),
     Summary(Selection, bool),
+    Events {
+        all: bool,
+    },
     List,
     Preview {
         sources: Vec<String>,
@@ -125,6 +129,14 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
                 break Command::Doctor { json, manifest };
             }
             "schedule" => break crate::schedule::parse(&mut args)?,
+            "events" => {
+                break match args.next().as_deref() {
+                    None => Command::Events { all: false },
+                    Some("--all") => Command::Events { all: true },
+                    Some("-h" | "--help") => Command::Help,
+                    Some(arg) => return Err(format!("unsupported events argument: {arg}")),
+                };
+            }
             "summary" => break summary(&mut args)?,
             "backup" => break backup(&mut args, verbosity)?,
             _ => {
