@@ -13,10 +13,11 @@ Non-green states include a short explanation.
 | 🔴 MyNas 0.1.65 · Older than installed 0.1.66 | A different copy is older |
 | 🟠 MyNas 0.1.69 · No installation found | No local version to compare |
 
-**Every `mynas` invocation** prints one hint on stderr, including help,
+**Every interactive `mynas` invocation** prints one hint on stderr, including help,
 version, errors, Pixi and distribution builds. The CLI uses a coloured
-dot in terminals and plain text with `NO_COLOR`, `TERM=dumb` or redirected
-stderr. The hint leaves stdout, JSON and exit codes unchanged.
+dot in terminals and plain text with `NO_COLOR` or `TERM=dumb`. Redirected
+stderr, including LaunchAgent logs, receives no hint. The hint leaves stdout,
+JSON and exit codes unchanged.
 
 Compare against the local installation. A future online update check can
 show available releases separately. Green says which copy is running.

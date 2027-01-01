@@ -19,11 +19,13 @@ fn render(status: &Installation, version: &str, color: bool) -> String {
 }
 
 pub fn show() {
+    if !io::stderr().is_terminal() {
+        return;
+    }
     let version = env!("CARGO_PKG_VERSION");
     let status = Installation::current(version);
-    let color = io::stderr().is_terminal()
-        && std::env::var_os("NO_COLOR").is_none()
-        && std::env::var("TERM").as_deref() != Ok("dumb");
+    let color =
+        std::env::var_os("NO_COLOR").is_none() && std::env::var("TERM").as_deref() != Ok("dumb");
     // A closed diagnostic stream must not change the command's result.
     let _ = writeln!(io::stderr(), "{}", render(&status, version, color));
 }
@@ -32,7 +34,7 @@ pub fn show() {
 mod tests {
     use super::*;
     #[test]
-    fn terminal_colors_and_redirected_text() {
+    fn terminal_colors_and_plain_text() {
         for (status, code) in [
             (Installation::Installed, "32"),
             (Installation::Missing, "38;5;208"),

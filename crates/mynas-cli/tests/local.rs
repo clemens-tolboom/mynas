@@ -90,16 +90,11 @@ impl Home {
         assert_eq!(output.status.code(), Some(code), "{args}: {output:?}");
         assert_eq!(before, snapshot(&self.0), "{args} changed local files");
         let stderr = String::from_utf8(output.stderr).unwrap();
-        let (hint, diagnostics) = stderr.split_once('\n').expect("installation hint");
         assert!(
-            hint.starts_with("MyNas ") && !hint.contains('\x1b'),
-            "{hint}"
+            !stderr.contains("MyNas ") && !stderr.contains('\x1b'),
+            "{stderr}"
         );
-        assert!(!diagnostics.starts_with("MyNas "), "{stderr}");
-        (
-            String::from_utf8(output.stdout).unwrap(),
-            diagnostics.to_owned(),
-        )
+        (String::from_utf8(output.stdout).unwrap(), stderr)
     }
 }
 
@@ -523,11 +518,7 @@ fn doctor_recognizes_a_symlinked_installation() {
         .args(["doctor", "--json"])
         .output()
         .unwrap();
-    assert!(
-        String::from_utf8(output.stderr)
-            .unwrap()
-            .ends_with(" · Installed\n")
-    );
+    assert!(output.stderr.is_empty());
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     for name in ["installation", "path"] {
         assert!(
@@ -646,31 +637,46 @@ fn doctor_compares_an_explicit_release_offline() {
 }
 
 #[test]
-fn hints_for_alternate_copies_and_invalid_arguments() {
+fn redirected_commands_keep_hints_out_of_diagnostics() {
     let h = Home::new("installation-hints");
+    for arg in ["--version", "--help", "manifest"] {
+        assert!(h.run(arg, 0).1.is_empty());
+    }
+    assert!(h.run("--invalid", 2).1.contains("--invalid"));
+}
+
+#[test]
+fn doctor_compares_alternate_copies() {
+    let h = Home::new("installation-comparison");
     let installed = h.0.join(".local/bin/mynas");
     let executable = Path::new(env!("CARGO_BIN_EXE_mynas"));
-    let run = |program: &Path, arg: &str, status: i32| {
+    let compare = |program: &Path| {
         let output = Command::new(program)
             .env_clear()
             .env("HOME", &h.0)
-            .arg(arg)
+            .args(["doctor", "--json"])
             .output()
             .unwrap();
-        assert_eq!(output.status.code(), Some(status));
-        let stderr = String::from_utf8(output.stderr).unwrap();
-        assert!(!stderr.contains('\x1b'));
-        stderr.lines().next().unwrap().to_owned()
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        report["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["component"] == "installation")
+            .unwrap()["detail"]
+            .as_str()
+            .unwrap()
+            .to_owned()
     };
-    assert!(run(executable, "--help", 0).ends_with("No installation found"));
+    assert_eq!(compare(executable), "No installation found");
     fs::create_dir_all(installed.parent().unwrap()).unwrap();
     fs::copy(executable, &installed).unwrap();
-    assert!(run(&installed, "--version", 0).ends_with(" · Installed"));
-    assert!(run(executable, "--version", 0).ends_with("Other copy, same version"));
+    assert_eq!(compare(&installed), "Installed");
+    assert_eq!(compare(executable), "Other copy, same version");
     fs::write(&installed, "mynas-cli 0.1.9\n").unwrap();
-    assert!(run(executable, "--invalid", 2).ends_with("Newer than installed 0.1.9"));
+    assert_eq!(compare(executable), "Newer than installed 0.1.9");
     fs::write(&installed, "mynas-cli 99.0.0\n").unwrap();
-    assert!(run(executable, "manifest", 0).ends_with("Older than installed 99.0.0"));
+    assert_eq!(compare(executable), "Older than installed 99.0.0");
     fs::write(&installed, "unrecognized").unwrap();
-    assert!(run(executable, "--help", 0).ends_with("Cannot verify installation"));
+    assert_eq!(compare(executable), "Cannot verify installation");
 }

@@ -25,8 +25,8 @@ Check the binary with `./dist/mynas --version`.
 
 ## Check an installation
 
-Every CLI invocation shows its version and [installation status](GUI.md)
-on stderr. Green identifies the installed executable, orange a separate
+The CLI shows its version and [installation status](GUI.md) when stderr
+is a terminal. Redirected error logs receive no hint. Green identifies the installed executable, orange a separate
 copy at the same version or an unavailable comparison, and red a different
 version. The hint compares local copies only.
 
