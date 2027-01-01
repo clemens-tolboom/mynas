@@ -482,8 +482,14 @@ fn offline_schedule_and_doctor() {
         "schedule --config settings/mynas/dev.mynas.conf --dry-run",
         2,
     );
-    assert!(output.contains("device/mac due (interval 5h)"));
-    assert!(output.contains("cloud/alice due (interval 24h)"));
+    assert!(output.contains("Due since") && output.contains("Last run took"));
+    for (name, interval) in [("device/mac", "5h"), ("cloud/alice", "24h")] {
+        let line = output.lines().find(|line| line.starts_with(name)).unwrap();
+        assert_eq!(
+            line.split_whitespace().collect::<Vec<_>>(),
+            [name, "—", "—", "—", interval]
+        );
+    }
     h.run("schedule --run --dry-run", 2);
     h.run("schedule --dry-run --run", 2);
     h.run("schedule --ssid Home --ssid Away", 2);

@@ -7,7 +7,7 @@ use mynas_core::schedule::Overrides;
 use mynas_core::schedule::Schedule;
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::SystemTime;
+mod table;
 
 #[derive(Debug, Default, PartialEq)]
 enum Mode {
@@ -90,18 +90,9 @@ fn once(cfg: &Config, config: &Path, opts: Options) -> ResultCode {
         .clone()
         .with_overrides(opts.overrides)?;
     println!("[INFO] State: {}", mynas_core::plan::state_dir()?.display());
-    let plan = schedule.plan(cfg, SystemTime::now())?;
-    for d in &plan {
-        if d.ready() {
-            println!("[OK] {} due (interval {}h)", d.id, d.hours);
-        } else {
-            println!(
-                "[SKIP] {} due in {} min",
-                d.id,
-                d.remaining.as_secs().div_ceil(60).max(1)
-            );
-        }
-    }
+    let now = jiff::Zoned::now();
+    let plan = schedule.plan(cfg, now.timestamp().into())?;
+    table::print(&plan, &now);
     let due: Vec<_> = plan
         .into_iter()
         .filter(|d| d.ready())

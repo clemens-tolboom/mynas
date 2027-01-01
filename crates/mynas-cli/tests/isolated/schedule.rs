@@ -35,7 +35,13 @@ pub(super) fn check(parent: &Fixture) -> Result<()> {
     let _: serde_json::Value = serde_json::from_str(&report)?;
     let state = root.join("state/mynas");
     let preview = fixture.command(&["schedule", "--dry-run"], 0)?;
-    assert!(preview.contains("device/test due") && preview.contains("cloud/second due"));
+    assert!(preview.contains("Backups due") && preview.contains("Last run took"));
+    assert!(preview.lines().any(|line| line.starts_with("device/test ")));
+    assert!(
+        preview
+            .lines()
+            .any(|line| line.starts_with("cloud/second "))
+    );
     // A logged preview records events but creates no locks or success stamps.
     assert_eq!(fs::read_dir(&state)?.count(), 1);
     assert!(fs::read_to_string(state.join("mynas.log"))?.contains("Preview: 2 due"));
@@ -96,6 +102,28 @@ pub(super) fn check(parent: &Fixture) -> Result<()> {
     assert!(first.is_file());
     assert_eq!(fs::read_to_string(device.join("current/data"))?, "device");
     assert!(fixture.command(&run, 0)?.contains("no sources due"));
+    // Make the cloud source due first, opposite to configured transfer order.
+    let second = state.join("scheduled-success-cloud-second");
+    let now = std::time::SystemTime::now();
+    for (path, hours) in [(&first, 2), (&second, 27)] {
+        fs::File::open(path)?.set_modified(now - std::time::Duration::from_secs(hours * 3600))?;
+    }
+    let table = fixture.command(&["schedule"], 0)?;
+    let rows: Vec<_> = table
+        .lines()
+        .filter(|line| line.starts_with("device/") || line.starts_with("cloud/"))
+        .collect();
+    assert_eq!(rows.len(), 2, "{table}");
+    assert!(
+        rows[0].starts_with("cloud/second ") && rows[1].starts_with("device/test "),
+        "{table}"
+    );
+    for line in rows {
+        assert!(
+            line.contains("hours ago") && line.contains(" min") && !line.contains("failed"),
+            "{line}"
+        );
+    }
     interrupted_run(&fixture)?;
     Ok(())
 }

@@ -243,6 +243,11 @@ manual backups only. The standalone CLI includes librclone.
 | `mynas schedule` | Check the network, transfer lock and NAS read access. |
 | `mynas schedule --run` | Back up all eligible sources once and exit. |
 
+The schedule table lists due sources oldest first. **Due since** uses
+the last scheduled success plus the interval. **Last run** and **Last run
+took** use the latest logged backup for that source, including manual runs.
+A dash indicates missing information. Transfers still follow `SOURCES` order.
+
 Only **`--run`** starts backups. On a laptop, leave `SCHEDULE_STATIONARY=false`.
 The default route must use Ethernet or the exact configured Wi-Fi name.
 If macOS hides the name, a live run skips Wi-Fi. On a fixed machine,

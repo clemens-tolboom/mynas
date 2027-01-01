@@ -35,6 +35,8 @@ pub enum Network {
 pub struct Due {
     pub id: String,
     pub hours: u32,
+    /// Absent until the first scheduled success. Manual runs never move this time.
+    pub due_at: Option<SystemTime>,
     pub remaining: Duration,
     stamp: PathBuf,
 }
@@ -151,7 +153,7 @@ impl Schedule {
                     self.cloud_hours
                 };
                 let stamp = state.join(format!("scheduled-success-{}", id.replace('/', "-")));
-                let remaining = match fs::symlink_metadata(&stamp) {
+                let due_at = match fs::symlink_metadata(&stamp) {
                     Ok(m) if m.is_file() => {
                         let last = m
                             .modified()
@@ -159,7 +161,7 @@ impl Schedule {
                         let next = last
                             .checked_add(Duration::from_secs(u64::from(hours) * 3600))
                             .ok_or_else(|| Invalid("interval out of range".into()))?;
-                        next.duration_since(now).unwrap_or_default()
+                        Some(next)
                     }
                     Ok(_) => {
                         return Err(Invalid(format!(
@@ -167,13 +169,16 @@ impl Schedule {
                             stamp.display()
                         )));
                     }
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => Duration::ZERO,
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => None,
                     Err(e) => return Err(ConfigError::Io(stamp, e)),
                 };
                 Ok(Due {
                     id: id.clone(),
                     hours,
-                    remaining,
+                    due_at,
+                    remaining: due_at
+                        .and_then(|t| t.duration_since(now).ok())
+                        .unwrap_or_default(),
                     stamp,
                 })
             })
